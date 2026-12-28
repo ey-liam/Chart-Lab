@@ -1,65 +1,272 @@
 /**
- * Chart-Lab - Motor de Generacion Multi-Instrumento y Calculo de Dificultades
+ * Chart-Lab - Motor de Generacion Multi-Instrumento, Sugeridor Inteligente y Calculo de Dificultades
  * Autor: Ey-Liam
  */
 class CharterEngine {
     static INSTRUMENTS = {
-        guitar: { id: 'guitar', chartSuffix: 'Single', label: 'Guitarra Lider (5 Trastes)', lanes: 5, isGhl: false },
-        bass: { id: 'bass', chartSuffix: 'DoubleBass', label: 'Bajo (5 Trastes)', lanes: 5, isGhl: false },
-        rhythm: { id: 'rhythm', chartSuffix: 'DoubleRhythm', label: 'Guitarra Ritmica (5 Trastes)', lanes: 5, isGhl: false },
-        coop: { id: 'coop', chartSuffix: 'DoubleGuitar', label: 'Guitarra Cooperativa', lanes: 5, isGhl: false },
-        ghl_guitar: { id: 'ghl_guitar', chartSuffix: 'GHLGuitar', label: 'Guitarra GHL (6 Trastes)', lanes: 6, isGhl: true },
-        ghl_bass: { id: 'ghl_bass', chartSuffix: 'GHLBass', label: 'Bajo GHL (6 Trastes)', lanes: 6, isGhl: true },
-        drums: { id: 'drums', chartSuffix: 'Drums', label: 'Bateria / Pro Drums', lanes: 5, isGhl: false },
-        keys: { id: 'keys', chartSuffix: 'Keyboard', label: 'Teclados (5 Carriles)', lanes: 5, isGhl: false },
-        vocals: { id: 'vocals', chartSuffix: 'Vocals', label: 'Voz Principal (Melodia)', lanes: 5, isGhl: false },
-        harm1: { id: 'harm1', chartSuffix: 'Harmony1', label: 'Armonia Vocal 1', lanes: 5, isGhl: false },
-        harm2: { id: 'harm2', chartSuffix: 'Harmony2', label: 'Armonia Vocal 2', lanes: 5, isGhl: false },
-        harm3: { id: 'harm3', chartSuffix: 'Harmony3', label: 'Armonia Vocal 3', lanes: 5, isGhl: false },
-        dance: { id: 'dance', chartSuffix: 'Dance', label: 'Pista de Baile (4 Paneles)', lanes: 4, isGhl: false }
+        guitar:     { id: 'guitar',     chartSuffix: 'Single',       midiName: 'PART GUITAR',      label: 'Guitarra Lider (5 Trastes)', lanes: 5, isGhl: false, category: 'fretted' },
+        bass:       { id: 'bass',       chartSuffix: 'DoubleBass',   midiName: 'PART BASS',        label: 'Bajo (5 Trastes)',           lanes: 5, isGhl: false, category: 'fretted' },
+        rhythm:     { id: 'rhythm',     chartSuffix: 'DoubleRhythm', midiName: 'PART RHYTHM',      label: 'Guitarra Ritmica (5 Trastes)', lanes: 5, isGhl: false, category: 'fretted' },
+        coop:       { id: 'coop',       chartSuffix: 'DoubleGuitar', midiName: 'PART GUITAR COOP', label: 'Guitarra Cooperativa',       lanes: 5, isGhl: false, category: 'fretted' },
+        ghl_guitar: { id: 'ghl_guitar', chartSuffix: 'GHLGuitar',    midiName: 'PART GUITAR GHL',  label: 'Guitarra GHL (6 Trastes)',   lanes: 6, isGhl: true,  category: 'fretted' },
+        ghl_bass:   { id: 'ghl_bass',   chartSuffix: 'GHLBass',      midiName: 'PART BASS GHL',    label: 'Bajo GHL (6 Trastes)',       lanes: 6, isGhl: true,  category: 'fretted' },
+        drums:      { id: 'drums',      chartSuffix: 'Drums',        midiName: 'PART DRUMS',       label: 'Bateria / Pro Drums',        lanes: 5, isGhl: false, category: 'drums'   },
+        keys:       { id: 'keys',       chartSuffix: 'Keyboard',     midiName: 'PART KEYS',        label: 'Teclados (5 Carriles)',      lanes: 5, isGhl: false, category: 'fretted' },
+        vocals:     { id: 'vocals',     chartSuffix: 'Vocals',       midiName: 'PART VOCALS',      label: 'Voz Principal (Melodia)',    lanes: 5, isGhl: false, category: 'vocals'  },
+        harm1:      { id: 'harm1',      chartSuffix: 'Harmony1',     midiName: 'HARM1',            label: 'Armonia Vocal 1',            lanes: 5, isGhl: false, category: 'vocals'  },
+        harm2:      { id: 'harm2',      chartSuffix: 'Harmony2',     midiName: 'HARM2',            label: 'Armonia Vocal 2',            lanes: 5, isGhl: false, category: 'vocals'  },
+        harm3:      { id: 'harm3',      chartSuffix: 'Harmony3',     midiName: 'HARM3',            label: 'Armonia Vocal 3',            lanes: 5, isGhl: false, category: 'vocals'  },
+        dance:      { id: 'dance',      chartSuffix: 'Dance',        midiName: 'PART DANCE',       label: 'Pista de Baile (4 Paneles)', lanes: 4, isGhl: false, category: 'dance'   }
     };
 
+    static PRESETS = {
+        balanced: {
+            name: 'Balanceado (Estandar CH/YARG)',
+            frets: '5', maxChords: '2', style: 'balanced', hopoThreshold: '65',
+            minSustain: '0.5', starPower: '16', drumPedal: 'pro_single', openNotesMode: 'bass_only', density: '100'
+        },
+        pop_melodic: {
+            name: 'Pop / Melodico (Flujo Vocal y Teclados)',
+            frets: '5', maxChords: '2', style: 'melodic', hopoThreshold: '80',
+            minSustain: '0.5', starPower: '16', drumPedal: 'pro_single', openNotesMode: 'bass_only', density: '95'
+        },
+        rock_classic: {
+            name: 'Rock Clasico (Acordes y Riffs)',
+            frets: '5', maxChords: '3', style: 'rhythmic', hopoThreshold: '65',
+            minSustain: '0.5', starPower: '12', drumPedal: 'pro_single', openNotesMode: 'bass_only', density: '100'
+        },
+        metal_shred: {
+            name: 'Metal / Shred (Taps + Doble Pedal)',
+            frets: '5', maxChords: '3', style: 'taps', hopoThreshold: '65',
+            minSustain: '0.35', starPower: '16', drumPedal: 'pro_double', openNotesMode: 'all_fretted', density: '100'
+        },
+        casual_easy: {
+            name: 'Casual / Principiante (Menos densidad)',
+            frets: '5', maxChords: '2', style: 'balanced', hopoThreshold: '80',
+            minSustain: '0.75', starPower: '8', drumPedal: 'four_lane', openNotesMode: 'disabled', density: '75'
+        }
+    };
+
+    /**
+     * Analiza todas las pistas del MIDI usando GM Program Change, palabras clave, rango tonal,
+     * polifonia, pitch bends y letras incrustadas para sugerir la mejor asignacion global.
+     */
+    static analyzeAndSuggestTracks(parsedMidi) {
+        if (!parsedMidi || !parsedMidi.tracks) return { suggestions: {}, details: {} };
+
+        const candidates = []; // { trackId, inst, score, reason }
+        const details = {};
+
+        parsedMidi.tracks.forEach(trk => {
+            const name = (trk.name || '').toLowerCase();
+            const gm = trk.gmProgram;
+            const scores = {};
+            const reasons = {};
+
+            const addScore = (inst, pts, reason) => {
+                scores[inst] = (scores[inst] || 0) + pts;
+                if (!reasons[inst]) reasons[inst] = [];
+                if (reason && !reasons[inst].includes(reason)) reasons[inst].push(reason);
+            };
+
+            // 1. Bateria / Percusion
+            if (trk.isPercussion || name.includes('drum') || name.includes('perc') || name.includes('bater') || name.includes('kit')) {
+                addScore('drums', trk.isPercussion ? 98 : 88, trk.isPercussion ? 'Canal MIDI 10 (Percusion)' : 'Nombre de bateria');
+            }
+
+            // 2. Bajo
+            if (name.includes('bass') || name.includes('bajo')) {
+                addScore('bass', 92, 'Nombre de bajo');
+            }
+            if (gm !== null && gm >= 32 && gm <= 39) {
+                addScore('bass', 90, `GM #${gm} (${trk.gmName})`);
+            }
+            if (!trk.isPercussion && trk.maxPitch <= 56 && trk.avgPitch <= 46 && !name.includes('piano') && !name.includes('string')) {
+                addScore('bass', 45, 'Registro grave');
+            }
+
+            // 3. Voz / Vocales y Armonias
+            const isVocalName = /\b(vox|vocal|vocals|voice|voz|cant|sing|lead vox|melod|choir|coro|lyric|harm)\b/.test(name) ||
+                                name.includes('voice') || name.includes('vocal') || name.includes('vox');
+            if (isVocalName) {
+                const isHarm = name.includes('harm') || name.includes('back') || name.includes('coro') || name.includes('bgv') || trk.notes.length < 100;
+                addScore(isHarm ? 'harm1' : 'vocals', 88, 'Nombre vocal');
+                addScore('vocals', isHarm ? 65 : 94, 'Nombre vocal');
+            }
+            if (gm !== null && (gm === 52 || gm === 53 || gm === 54 || gm === 85 || gm === 91)) {
+                addScore('vocals', 84, `GM #${gm} (${trk.gmName})`);
+                addScore('harm1', 62, `GM #${gm} (${trk.gmName})`);
+            }
+            if (trk.hasEmbeddedLyrics) {
+                addScore('vocals', 80, 'Contiene letras MIDI');
+            }
+            if (!trk.isPercussion && trk.polyphonyRatio <= 0.12 && trk.minPitch >= 48 && trk.maxPitch <= 92 && (trk.pitchBends || []).length > 25) {
+                addScore('vocals', 32, 'Monofonica con pitch bends');
+            }
+
+            // 4. Guitarra Lider / Ritmica / Coop
+            const isGuitarName = name.includes('guit') || name.includes('gtr') || name.includes('dist') || name.includes('overdrive') || name.includes('clean');
+            if (isGuitarName) {
+                if (name.includes('rhythm') || name.includes('ritm') || name.includes('acoust') || name.includes('chord')) {
+                    addScore('rhythm', 92, 'Nombre guitarra ritmica/acustica');
+                    addScore('guitar', 76, 'Nombre de guitarra');
+                } else {
+                    addScore('guitar', 94, 'Nombre de guitarra');
+                    addScore('rhythm', 72, 'Alternativa ritmica');
+                }
+            }
+            if (gm !== null && gm >= 24 && gm <= 31) {
+                const isLeadGtr = gm >= 29; // Overdriven / Distortion
+                addScore(isLeadGtr ? 'guitar' : 'rhythm', 88, `GM #${gm} (${trk.gmName})`);
+                addScore(isLeadGtr ? 'rhythm' : 'guitar', 74, `GM #${gm} (${trk.gmName})`);
+            }
+
+            // 5. Teclados / Piano / Synth / Organ / Strings
+            const isKeyName = name.includes('key') || name.includes('piano') || name.includes('synth') ||
+                              name.includes('organ') || name.includes('rhodes') || name.includes('pad') ||
+                              name.includes('ep ') || name.includes('clav') || name.includes('teclad');
+            if (isKeyName) {
+                addScore('keys', 90, 'Nombre teclado/piano');
+                if (trk.maxPitch <= 55 && name.includes('piano')) {
+                    addScore('keys', 20, 'Mano izquierda de piano (combinable)');
+                }
+            }
+            if (gm !== null && ((gm >= 0 && gm <= 23) || (gm >= 80 && gm <= 95))) {
+                addScore('keys', 82, `GM #${gm} (${trk.gmName})`);
+                if (gm >= 80 && gm <= 87) {
+                    addScore('guitar', 52, 'Synth Lead adaptable a Guitarra');
+                }
+            }
+            if (name.includes('string') || name.includes('violin') || name.includes('cello') || (gm !== null && gm >= 40 && gm <= 51)) {
+                addScore('keys', 58, 'Cuerdas adaptables a Teclados');
+                addScore('rhythm', 48, 'Cuerdas adaptables a Ritmica');
+            }
+            if (name.includes('flute') || name.includes('oboe') || name.includes('sax') || name.includes('brass') || (gm !== null && gm >= 56 && gm <= 79)) {
+                addScore('coop', 46, 'Viento/Melodia secundaria');
+                addScore('rhythm', 42, 'Melodia secundaria');
+                addScore('keys', 40, 'Viento adaptable a Teclados');
+            }
+
+            // Bonus por cantidad saludable de notas para distinguir pista principal de relleno
+            const densityBonus = Math.min(18, Math.log10(Math.max(10, trk.notes.length)) * 6);
+            Object.keys(scores).forEach(k => {
+                scores[k] = Math.round(scores[k] + densityBonus);
+                candidates.push({
+                    trackId: trk.id,
+                    inst: k,
+                    score: scores[k],
+                    reason: (reasons[k] || ['Analisis musical']).slice(0, 2).join(' + ')
+                });
+            });
+
+            // Top 3 sugerencias por pista para mostrar en la interfaz
+            const ranked = Object.entries(scores)
+                .map(([inst, score]) => ({
+                    inst,
+                    confidence: Math.min(99, Math.max(25, Math.round(score * 0.85))),
+                    reason: (reasons[inst] || ['Heuristica tonal']).slice(0, 2).join(' + ')
+                }))
+                .sort((a, b) => b.confidence - a.confidence);
+
+            details[trk.id] = {
+                topSuggestions: ranked.slice(0, 3),
+                bestInst: ranked[0] ? ranked[0].inst : 'none',
+                confidence: ranked[0] ? ranked[0].confidence : 0,
+                reason: ranked[0] ? ranked[0].reason : 'Pista secundaria / acompañamiento'
+            };
+        });
+
+        // Asignacion global greedy ordenada por mayor puntuacion primero
+        candidates.sort((a, b) => b.score - a.score);
+        const suggestions = {};
+        const assignedTracks = new Set();
+        const usedInstruments = new Set();
+
+        // Paso 1: Asignaciones de alta confianza unicas
+        candidates.forEach(c => {
+            if (assignedTracks.has(c.trackId)) return;
+            if (c.score < 50) return;
+
+            if (!usedInstruments.has(c.inst)) {
+                suggestions[c.trackId] = c.inst;
+                assignedTracks.add(c.trackId);
+                usedInstruments.add(c.inst);
+            } else if (c.inst === 'vocals' && !usedInstruments.has('harm1')) {
+                suggestions[c.trackId] = 'harm1';
+                assignedTracks.add(c.trackId);
+                usedInstruments.add('harm1');
+            } else if (c.inst === 'keys') {
+                // Permitir combinar mano izquierda + mano derecha de piano en keys
+                const trk = parsedMidi.tracks[c.trackId];
+                if (trk && (trk.name.toLowerCase().includes('piano') || trk.name.toLowerCase().includes('key'))) {
+                    suggestions[c.trackId] = 'keys';
+                    assignedTracks.add(c.trackId);
+                }
+            }
+        });
+
+        // Paso 2: Si no se asigno guitarra lider pero hay pistas disponibles, promover la pista melodica mas rica
+        if (!usedInstruments.has('guitar')) {
+            const melodicFallback = parsedMidi.tracks
+                .filter(t => !t.isPercussion && !assignedTracks.has(t.id) && t.notes.length >= 20)
+                .sort((a, b) => b.notes.length - a.notes.length)[0];
+            if (melodicFallback) {
+                suggestions[melodicFallback.id] = 'guitar';
+                assignedTracks.add(melodicFallback.id);
+                usedInstruments.add('guitar');
+            }
+        }
+
+        // Marcar el resto como 'none'
+        parsedMidi.tracks.forEach(t => {
+            if (!suggestions[t.id]) suggestions[t.id] = 'none';
+            if (details[t.id]) {
+                details[t.id].recommendedInst = suggestions[t.id];
+            }
+        });
+
+        return { suggestions, details };
+    }
+
     static autoDetectInstrument(track, assignedSet) {
-        const name = (track.name || '').toLowerCase();
-        if (track.isPercussion || name.includes('drum') || name.includes('perc') || name.includes('bateria')) {
-            if (!assignedSet.has('drums')) return 'drums';
-        }
-        if (name.includes('bass') || name.includes('bajo') || (track.maxPitch <= 55 && !track.isPercussion)) {
-            if (!assignedSet.has('bass')) return 'bass';
-        }
-        if (name.includes('vox') || name.includes('vocal') || name.includes('voz') || name.includes('melod')) {
-            if (!assignedSet.has('vocals')) return 'vocals';
-            if (!assignedSet.has('harm1')) return 'harm1';
-        }
-        if (name.includes('key') || name.includes('piano') || name.includes('synth') || name.includes('organ')) {
-            if (!assignedSet.has('keys')) return 'keys';
-        }
-        if (name.includes('rhythm') || name.includes('ritm')) {
-            if (!assignedSet.has('rhythm')) return 'rhythm';
-        }
-        if (!assignedSet.has('guitar')) return 'guitar';
-        if (!assignedSet.has('rhythm')) return 'rhythm';
-        if (!assignedSet.has('keys')) return 'keys';
+        const fakeMidi = { tracks: [track] };
+        const res = this.analyzeAndSuggestTracks(fakeMidi);
+        const pick = res.suggestions[track.id];
+        if (pick && pick !== 'none' && !assignedSet.has(pick)) return pick;
         return 'none';
     }
 
-    static generateAllDifficulties(parsedMidi, trackAssignments, tuning) {
+    /**
+     * Combina notas si varias pistas MIDI apuntan al mismo instrumento y genera las dificultades activas
+     */
+    static generateAllDifficulties(parsedMidi, trackAssignments, tuning, enabledDiffs = ['Expert', 'Hard', 'Medium', 'Easy']) {
         const generated = {};
-        const diffs = ['Expert', 'Hard', 'Medium', 'Easy'];
+        const diffs = Array.isArray(enabledDiffs) && enabledDiffs.length > 0
+            ? enabledDiffs
+            : ['Expert', 'Hard', 'Medium', 'Easy'];
 
+        // Agrupar notas de todas las pistas MIDI asignadas a cada instrumento
+        const mergedByInstrument = {};
         Object.entries(trackAssignments).forEach(([trackIdStr, instKey]) => {
             if (!instKey || instKey === 'none' || !this.INSTRUMENTS[instKey]) return;
             const track = parsedMidi.tracks[parseInt(trackIdStr, 10)];
             if (!track || !track.notes.length) return;
 
+            if (!mergedByInstrument[instKey]) mergedByInstrument[instKey] = [];
+            track.notes.forEach(n => mergedByInstrument[instKey].push(n));
+        });
+
+        Object.entries(mergedByInstrument).forEach(([instKey, mergedNotes]) => {
+            mergedNotes.sort((a, b) => a.tick - b.tick || a.pitch - b.pitch);
             generated[instKey] = {};
+
             diffs.forEach(diff => {
                 if (instKey === 'drums') {
-                    generated[instKey][diff] = this.buildDrumsTrack(parsedMidi, track.notes, diff, tuning);
+                    generated[instKey][diff] = this.buildDrumsTrack(parsedMidi, mergedNotes, diff, tuning);
                 } else if (instKey === 'dance') {
-                    generated[instKey][diff] = this.buildFrettedTrack(parsedMidi, track.notes, diff, { ...tuning, frets: 4, maxChords: 2 }, instKey);
+                    generated[instKey][diff] = this.buildFrettedTrack(parsedMidi, mergedNotes, diff, { ...tuning, frets: 4, maxChords: 2 }, instKey);
                 } else {
-                    generated[instKey][diff] = this.buildFrettedTrack(parsedMidi, track.notes, diff, tuning, instKey);
+                    generated[instKey][diff] = this.buildFrettedTrack(parsedMidi, mergedNotes, diff, tuning, instKey);
                 }
             });
         });
@@ -71,7 +278,7 @@ class CharterEngine {
         const res = parsedMidi.resolution;
         const isGhl = instKey === 'ghl_guitar' || instKey === 'ghl_bass';
 
-        // Reglas por dificultad basadas en estándares de la comunidad (CSC)
+        // Reglas por dificultad basadas en estandares de la comunidad (CSC)
         const diffRules = {
             Expert: { maxFrets: isGhl ? 6 : parseInt(tuning.frets || 5, 10), maxChord: parseInt(tuning.maxChords || 3, 10), quantDiv: 16, densityMult: 1.0 },
             Hard:   { maxFrets: isGhl ? 6 : Math.min(5, parseInt(tuning.frets || 5, 10)), maxChord: Math.min(2, parseInt(tuning.maxChords || 2, 10)), quantDiv: 8, densityMult: 0.85 },
@@ -106,7 +313,6 @@ class CharterEngine {
         for (let i = 0; i < sortedTicks.length; i++) {
             const tick = sortedTicks[i];
 
-            // Filtrado determinista por densidad
             if (userDensity < 0.99 && (tick % (res * 4) !== 0)) {
                 const hash = ((i * 2654435761) >>> 0) % 100;
                 if (hash > userDensity * 100) continue;
@@ -115,7 +321,7 @@ class CharterEngine {
             const nextTick = (i + 1 < sortedTicks.length) ? sortedTicks[i + 1] : tick + res * 4;
             const chordNotes = chordMap.get(tick).sort((a, b) => a.pitch - b.pitch);
 
-            // Ventana deslizante de contorno melódico (+-8 eventos)
+            // Ventana deslizante de contorno melodico (+-8 eventos)
             let winMin = 127, winMax = 0;
             for (let w = Math.max(0, i - 8); w <= Math.min(sortedTicks.length - 1, i + 8); w++) {
                 chordMap.get(sortedTicks[w]).forEach(wn => {
@@ -145,12 +351,14 @@ class CharterEngine {
                     if (tuning.style === 'rhythmic') norm = Math.pow(norm, 1.15);
                     fret = Math.round(norm * (diffRules.maxFrets - 1));
 
-                    // Conservar dirección de movimiento melódico
+                    // Conservar direccion de movimiento melodico
                     if (c === 0 && prevLeadPitch !== -1 && prevLeadFret !== 7) {
                         if (raw.pitch > prevLeadPitch && fret <= prevLeadFret) {
                             fret = Math.min(diffRules.maxFrets - 1, prevLeadFret + 1);
                         } else if (raw.pitch < prevLeadPitch && fret >= prevLeadFret) {
                             fret = Math.max(0, prevLeadFret - 1);
+                        } else if (raw.pitch === prevLeadPitch && tuning.style === 'melodic') {
+                            fret = Math.min(diffRules.maxFrets - 1, prevLeadFret);
                         }
                     }
 
@@ -191,7 +399,6 @@ class CharterEngine {
                 }
             }
 
-            // Frases de Star Power periódicas
             if (spEveryMeasures > 0) {
                 const measureIdx = Math.floor(tick / (res * 4));
                 if (measureIdx > 0 && measureIdx % spEveryMeasures === 0) {
@@ -210,7 +417,7 @@ class CharterEngine {
 
     static buildDrumsTrack(parsedMidi, rawNotes, difficulty, tuning) {
         const res = parsedMidi.resolution;
-        const mode = tuning.drumPedal || 'pro_single'; // pro_single | pro_double | four_lane | five_lane
+        const mode = tuning.drumPedal || 'pro_single';
         const isPro = mode === 'pro_single' || mode === 'pro_double';
         const allowDoubleKick = (mode === 'pro_double' && difficulty === 'Expert');
 
@@ -228,7 +435,7 @@ class CharterEngine {
             let cymbalFlag = null;
 
             if (n.pitch === 35 || n.pitch === 36) {
-                if (difficulty === 'Easy') return; // Reducir pedal en Easy
+                if (difficulty === 'Easy') return;
                 lane = (allowDoubleKick && n.pitch === 35) ? 32 : 0;
             } else if (n.pitch === 38 || n.pitch === 40 || n.pitch === 37) {
                 lane = 1; // Snare
@@ -296,7 +503,6 @@ class CharterEngine {
         const activeSpan = Math.max(1, lastSec - firstSec);
         const avgNps = notes.length / activeSpan;
 
-        // Ventana deslizante de 1 segundo para Pico de NPS
         let peakNps = 0;
         let left = 0;
         for (let right = 0; right < notes.length; right++) {
@@ -323,6 +529,50 @@ class CharterEngine {
             spCount: (trackData.starPower || []).length,
             suggestedTier
         };
+    }
+
+    static computeAllSuggestedTiers(generatedCharts) {
+        const tiers = {
+            diffBand: -1, diffGuitar: -1, diffBass: -1, diffRhythm: -1,
+            diffGuitarCoop: -1, diffGuitarGhl: -1, diffBassGhl: -1,
+            diffDrums: -1, diffDrumsReal: -1, diffKeys: -1,
+            diffVocals: -1, diffVocalsHarm: -1, diffDance: -1
+        };
+
+        const map = {
+            guitar: 'diffGuitar',
+            bass: 'diffBass',
+            rhythm: 'diffRhythm',
+            coop: 'diffGuitarCoop',
+            ghl_guitar: 'diffGuitarGhl',
+            ghl_bass: 'diffBassGhl',
+            drums: 'diffDrums',
+            keys: 'diffKeys',
+            vocals: 'diffVocals',
+            harm1: 'diffVocalsHarm',
+            dance: 'diffDance'
+        };
+
+        const activeTiers = [];
+        Object.entries(generatedCharts || {}).forEach(([instKey, diffsObj]) => {
+            const bestDiff = diffsObj.Expert || diffsObj.Hard || diffsObj.Medium || diffsObj.Easy;
+            if (!bestDiff || !bestDiff.notes.length) return;
+            const st = this.computeTrackStats(bestDiff);
+            const targetKey = map[instKey];
+            if (targetKey) {
+                tiers[targetKey] = st.suggestedTier;
+                activeTiers.push(st.suggestedTier);
+            }
+            if (instKey === 'drums') {
+                tiers.diffDrumsReal = st.suggestedTier;
+            }
+        });
+
+        if (activeTiers.length > 0) {
+            tiers.diffBand = Math.round(activeTiers.reduce((a, b) => a + b, 0) / activeTiers.length);
+        }
+
+        return tiers;
     }
 }
 

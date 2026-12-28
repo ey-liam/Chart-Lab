@@ -1,5 +1,5 @@
 /**
- * Chart-Lab - Serializador de notes.chart, song.ini y Empaquetador ZIP
+ * Chart-Lab - Serializador de notes.chart, notes.mid, song.ini y Empaquetador ZIP
  * Autor: Ey-Liam
  */
 class PackageExporter {
@@ -72,7 +72,7 @@ class PackageExporter {
         const diffs = ['Expert', 'Hard', 'Medium', 'Easy'];
         Object.entries(generatedCharts || {}).forEach(([instKey, diffsMap]) => {
             const instDef = CharterEngine.INSTRUMENTS[instKey];
-            if (!instDef) return;
+            if (!instDef || instDef.category === 'vocals') return;
 
             diffs.forEach(diff => {
                 const trackData = diffsMap[diff];
@@ -107,6 +107,8 @@ class PackageExporter {
     }
 
     static buildSongIniString(meta, durationMs = 180000) {
+        const diffVal = (v) => (v !== undefined && v !== '' && !isNaN(parseInt(v, 10))) ? parseInt(v, 10) : -1;
+
         const lines = ['[song]'];
         lines.push(`name = ${meta.name || 'Song Title'}`);
         lines.push(`artist = ${meta.artist || 'Artist'}`);
@@ -120,25 +122,26 @@ class PackageExporter {
         lines.push(`preview_start_time = ${meta.previewStart || 15000}`);
         lines.push(`delay = ${meta.delayMs || 0}`);
         lines.push(`icon = ${meta.icon || 'chartlab'}`);
+        if (meta.vocalGender) lines.push(`vocal_gender = ${meta.vocalGender}`);
         if (meta.playlist) lines.push(`playlist = ${meta.playlist}`);
         if (meta.loadingPhrase) lines.push(`loading_phrase = ${meta.loadingPhrase}`);
 
-        // Dificultades
-        lines.push(`diff_band = ${meta.diffBand !== undefined && !isNaN(meta.diffBand) ? meta.diffBand : -1}`);
-        lines.push(`diff_guitar = ${meta.diffGuitar !== undefined && !isNaN(meta.diffGuitar) ? meta.diffGuitar : -1}`);
-        lines.push(`diff_bass = ${meta.diffBass !== undefined && !isNaN(meta.diffBass) ? meta.diffBass : -1}`);
-        lines.push(`diff_rhythm = ${meta.diffRhythm !== undefined && !isNaN(meta.diffRhythm) ? meta.diffRhythm : -1}`);
-        lines.push(`diff_guitar_coop = ${meta.diffGuitarCoop !== undefined && !isNaN(meta.diffGuitarCoop) ? meta.diffGuitarCoop : -1}`);
-        lines.push(`diff_guitarghl = ${meta.diffGuitarGhl !== undefined && !isNaN(meta.diffGuitarGhl) ? meta.diffGuitarGhl : -1}`);
-        lines.push(`diff_bassghl = ${meta.diffBassGhl !== undefined && !isNaN(meta.diffBassGhl) ? meta.diffBassGhl : -1}`);
-        lines.push(`diff_drums = ${meta.diffDrums !== undefined && !isNaN(meta.diffDrums) ? meta.diffDrums : -1}`);
-        lines.push(`diff_drums_real = ${meta.diffDrumsReal !== undefined && !isNaN(meta.diffDrumsReal) ? meta.diffDrumsReal : -1}`);
-        lines.push(`diff_keys = ${meta.diffKeys !== undefined && !isNaN(meta.diffKeys) ? meta.diffKeys : -1}`);
-        lines.push(`diff_vocals = ${meta.diffVocals !== undefined && !isNaN(meta.diffVocals) ? meta.diffVocals : -1}`);
-        lines.push(`diff_vocals_harm = ${meta.diffVocalsHarm !== undefined && !isNaN(meta.diffVocalsHarm) ? meta.diffVocalsHarm : -1}`);
-        lines.push(`diff_dance = ${meta.diffDance !== undefined && !isNaN(meta.diffDance) ? meta.diffDance : -1}`);
+        // Dificultades numericas limpias
+        lines.push(`diff_band = ${diffVal(meta.diffBand)}`);
+        lines.push(`diff_guitar = ${diffVal(meta.diffGuitar)}`);
+        lines.push(`diff_bass = ${diffVal(meta.diffBass)}`);
+        lines.push(`diff_rhythm = ${diffVal(meta.diffRhythm)}`);
+        lines.push(`diff_guitar_coop = ${diffVal(meta.diffGuitarCoop)}`);
+        lines.push(`diff_guitarghl = ${diffVal(meta.diffGuitarGhl)}`);
+        lines.push(`diff_bassghl = ${diffVal(meta.diffBassGhl)}`);
+        lines.push(`diff_drums = ${diffVal(meta.diffDrums)}`);
+        lines.push(`diff_drums_real = ${diffVal(meta.diffDrumsReal)}`);
+        lines.push(`diff_keys = ${diffVal(meta.diffKeys)}`);
+        lines.push(`diff_vocals = ${diffVal(meta.diffVocals)}`);
+        lines.push(`diff_vocals_harm = ${diffVal(meta.diffVocalsHarm)}`);
+        lines.push(`diff_dance = ${diffVal(meta.diffDance)}`);
 
-        // Parámetros de motor
+        // Parametros de motor
         lines.push(`pro_drums = ${meta.proDrums ? '1' : '0'}`);
         lines.push(`five_lane_drums = ${meta.fiveLaneDrums ? '1' : '0'}`);
         if (meta.sustainCutoff) lines.push(`sustain_cutoff_threshold = 0`);
@@ -162,7 +165,7 @@ class PackageExporter {
         return lines.join('\r\n');
     }
 
-    static async exportZipPackage(chartStr, iniStr, albumCanvas, stemsMap, meta) {
+    static async exportZipPackage(chartStr, midiBytes, iniStr, albumCanvas, stemsMap, meta, exportFormat = 'dual') {
         if (typeof JSZip === 'undefined') {
             throw new Error('La libreria JSZip no esta disponible.');
         }
@@ -174,7 +177,12 @@ class PackageExporter {
         const folderName = `${safeArtist} - ${safeName} [${safeCharter}]`;
         const folder = zip.folder(folderName);
 
-        folder.file('notes.chart', chartStr);
+        if (exportFormat === 'chart' || exportFormat === 'dual') {
+            folder.file('notes.chart', chartStr);
+        }
+        if ((exportFormat === 'midi' || exportFormat === 'dual') && midiBytes) {
+            folder.file('notes.mid', midiBytes);
+        }
         folder.file('song.ini', iniStr);
 
         if (albumCanvas) {

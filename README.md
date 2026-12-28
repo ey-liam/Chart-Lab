@@ -1,41 +1,41 @@
 # Chart-Lab
 
-Herramienta web y de línea de comandos para análisis de archivos MIDI, generación automatizada de charts multi-instrumento y empaquetado de canciones para Clone Hero, YARG, Phase Shift, Moonscraper y Guitar Hero World Tour: Definitive Edition.
+Estudio web y de linea de comandos para analisis de archivos MIDI, generacion automatizada de charts multi-instrumento, edicion vocal avanzada (slides, whistle notes y vibrato) y empaquetado listo para jugar en Clone Hero, YARG, Phase Shift, Moonscraper y Guitar Hero World Tour: Definitive Edition.
 
-**Aplicación web:** [https://ey-liam.github.io/Chart-Lab/](https://ey-liam.github.io/Chart-Lab/)
-
----
-
-## Propósito del Proyecto
-
-**Chart-Lab** es un entorno interactivo desarrollado por **Ey-Liam** con un enfoque práctico y educativo. Su objetivo es facilitar a jugadores principiantes y creadores casuales la creación de sus propios charts a partir de archivos MIDI, permitiéndoles comprender la estructura interna de los archivos `.chart` y `song.ini` sin la curva de aprendizaje compleja de los editores profesionales dedicados.
+**Aplicacion web:** [https://ey-liam.github.io/Chart-Lab/](https://ey-liam.github.io/Chart-Lab/)
 
 ---
 
-## Qué Puedes Hacer
+## Proposito del Proyecto
 
-* **Enrutamiento y Conversión Multi-Instrumento:** Asigna pistas MIDI a Guitarra Líder, Guitarra Rítmica, Bajo, Guitarra Cooperativa, formato GHL (6 trastes), Batería (4 calles, 5 calles y Pro Drums con platillos y doble pedal), Teclados, Voz Principal, Armonías Vocales (HARM 1-3) y Pista de Baile.
-* **Generación de 4 Dificultades:** Crea automáticamente las dificultades Expert, Hard, Medium y Easy aplicando reglas de reducción de acordes, filtrado de trastes y recorte de notas sostenidas (margen de 70 ms).
-* **Sincronización de Letras y Secciones:** Divide letras en sílabas con soporte para modificadores vocales (`#`, `+`, `=`), genera frases (`phrase_start` / `phrase_end`) sobre la melodía MIDI y estructura secciones de práctica.
-* **Reproducción MIDI + Stems y Ajuste de Onda:** Escucha las pistas MIDI mediante el sintetizador interno, reproduce pistas de audio separadas (stems) o combina ambos mientras ajustas el desfase (offset) sobre el gráfico de forma de onda.
-* **Vista Previa 3D y Exportación Directa:** Previsualiza el chart en el visor 3D interactivo y descarga el paquete `.zip` con `notes.chart`, `song.ini`, audio y portada listo para la carpeta `Songs/`.
+**Chart-Lab** es un entorno interactivo desarrollado desde cero por **Ey-Liam** con un enfoque practico y educativo. Su objetivo es ayudar a usuarios principiantes y jugadores casuales a crear sus propios charts a partir de archivos MIDI de forma rapida e intuitiva, comprendiendo en el proceso como funcionan los tempos, trastes, dificultades, vocales tonales y archivos `.chart` / `notes.mid` / `song.ini` sin la barrera tecnica de los editores profesionales dedicados.
 
 ---
 
-## Cómo Funciona (Flujo de Trabajo)
+## Que Puedes Hacer
 
-1. **Cargar MIDI:** Sube un archivo `.mid` o `.midi` en la pestaña **Pistas e Instrumentos**. El sistema detecta el mapa de tempos, compases y rango tonal de cada canal.
-2. **Ajustar Instrumentos y Letras:** Selecciona el instrumento de destino para cada pista MIDI, ajusta los parámetros de densidad/acordes y, opcionalmente, sincroniza la letra en **Letras y Secciones**.
-3. **Sincronizar Audio y Exportar:** Carga el audio o los stems en **Audio y Sincronización**, verifica el alineamiento en el visor de onda o en el **Visualizador 3D**, completa los datos en **Metadatos y Exportación** y descarga el archivo `.zip`.
+* **Piloto Automatico y Sugeridor Inteligente de Pistas MIDI:** Analiza programas General MIDI (GM), rango tonal, polifonia y pitch bends para sugerir automaticamente el instrumento ideal de cada pista y combinar multiples pistas en un mismo instrumento.
+* **Generacion Automatica de 4 Dificultades:** Crea Expert, Hard, Medium y Easy (Guitarra 5/6 trastes GHL, Bajo, Ritmica, Coop, Pro Drums con platillos y doble pedal, Teclados, Vocales y Dance) aplicando reducciones CSC, recorte de sustain de 70 ms, HOPOs, Taps y Star Power, calculando automaticamente los niveles de dificultad (0-6) para `song.ini`.
+* **Control de Inicio, Mapa de Tempos y Audio:** Arrastra la forma de onda para calibrar el desfase (offset), detecta silencio inicial y BPM automaticamente, desplaza el inicio del chart por compases (lead-in), usa Tap Tempo y edita cualquier cambio de BPM o compas en `[SyncTrack]`.
+* **Estudio Vocal Pro (Slides, Whistle Notes, Vibrato y LRC):** Piano Roll vocal interactivo con deteccion automatica de pitch bends del MIDI, botones de 1 clic para slides (`+`), notas silbido (Whistle Notes con divisor de rango `%`), vibrato por micro-tubos, talkies (`#` / `^`), importacion de letras `.lrc` y grabacion en vivo con Tap-Sync.
+* **Autocompletado de Datos y Exportacion Dual:** Extrae metadatos de archivos MIDI y etiquetas ID3v2/portadas de MP3, incluye buscador de catalogo musical y exporta el paquete `.zip` con `notes.chart`, `notes.mid` binario (con `PART VOCALS` tonal para YARG), `song.ini`, portada y stems.
 
 ---
 
-## Ejecución Local y Motores Auxiliares
+## Como Funciona
+
+1. **Cargar MIDI (o Demo):** Arrastra un archivo `.mid` (junto con audio o portada si los tienes) en **1. MIDI e Instrumentos**, o pulsa **Piloto Automatico**.
+2. **Ajustar Inicio, Tempos y Vocales:** Calibra el inicio y BPM en **2. Inicio, Tempos y Audio**, y edita letras, slides, whistle notes o vibrato en **3. Estudio Vocal y Letras**.
+3. **Previsualizar y Exportar:** Prueba la cancion en el **4. Visualizador 3D** con el sintetizador MIDI y stems, completa los metadatos en **5. Datos y Exportar** y descarga el `.zip` listo para la carpeta `Songs/`.
+
+---
+
+## Ejecucion Local y Motores Auxiliares
 
 * **Servidor Web Local (Node.js):** Ejecuta `node server.js` y abre `http://localhost:3000`.
 * **CLI en Python:** Ejecuta `python python/cli.py archivo.mid --name "Cancion" --artist "Artista" --out ./output`.
 * **Motor Java:** Compila con `cd java && mvn clean package` y ejecuta `java -jar target/chart-lab-core.jar archivo.mid ./output`.
-* **Componentes Unity (C# / ShaderLab):** Importa el directorio `unity_csharp/` en Unity para el renderizado de autopista curva y lectura de `.chart`.
+* **Componentes Unity (C# / ShaderLab):** Importa el directorio `unity_csharp/` en Unity.
 
 ---
 
@@ -44,4 +44,4 @@ Herramienta web y de línea de comandos para análisis de archivos MIDI, generac
 Creado y desarrollado por **Ey-Liam**. Distribuido bajo la licencia MIT.
 
 <br>
-<sub><small>Nota: El código de este proyecto ha sido escrito desde cero por Ey-Liam. Conceptos e ideas inspirados en herramientas de la comunidad como midi-ch (EFHIII), LyricEditor (TheBoxyBear), PenguinChartEditor, Chart-Forge y documentación técnica de RBN/CSC.</small></sub>
+<sub><small>Nota: El codigo de este proyecto ha sido escrito desde cero por Ey-Liam. Conceptos e ideas inspirados en herramientas de la comunidad como midi-ch (EFHIII), LyricEditor (TheBoxyBear), PenguinChartEditor, Chart-Forge y documentacion tecnica de RBN/CSC.</small></sub>
