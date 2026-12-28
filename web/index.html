@@ -3,960 +3,798 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Chart-Lab | Estudio de Charting y Vocales para Clone Hero y YARG</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <title>Chart-Lab Studio | Clone Hero, YARG y GHWT:DE</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+    <!-- Inputs ocultos para importacion universal -->
+    <input type="file" id="universalFileInput" class="hidden" accept=".mid,.midi,.chart,.ini,.zip,audio/*,image/png,image/jpeg" multiple>
+    <input type="file" id="folderFileInput" class="hidden" webkitdirectory directory multiple>
+    <input type="file" id="albumArtInput" class="hidden" accept="image/png,image/jpeg">
 
-    <!-- Encabezado Studio Unificado (sin duplicacion de titulo ni emojis) -->
-    <header class="app-header">
-        <div class="brand-group">
-            <div class="brand-mark">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M2 12h3l2-7 4 14 3-9 2 4h6"/>
-                </svg>
-                <span>CHART-LAB</span>
-            </div>
-            <div class="brand-subtitle">Estudio automatizado multi-instrumento para Clone Hero, YARG y GHWT:DE</div>
-        </div>
-
-        <div class="header-right">
-            <div class="header-badges">
-                <span class="badge badge-notes" id="midiFileName">MIDI: Sin archivo</span>
-                <span class="badge badge-notes" id="tempoSummaryBadge">BPM: --</span>
-                <span class="badge badge-success" id="lyricsStatusBadge">Vocales: 0 notas</span>
-                <span class="badge badge-warning" id="auditBadge">Auditoria: Lista</span>
-            </div>
-            <button class="btn btn-sm btn-outline-info" id="btnLoadDemo" title="Carga una cancion MIDI de prueba con guitarra, bajo, bateria, teclados y voz con whistle note">Cargar Demo</button>
-            <button class="btn btn-sm btn-primary-glow" id="btnAutoPilot" title="Asigna instrumentos automaticamente, genera las 4 dificultades, detecta slides vocales, secciones y rellena metadatos">Piloto Automatico</button>
-        </div>
-    </header>
-
-    <!-- Navegacion por Pasos -->
-    <nav class="app-nav">
-        <button class="nav-tab active" data-tab="tab-tracks"><span class="step-num">1</span> MIDI e Instrumentos</button>
-        <button class="nav-tab" data-tab="tab-audio"><span class="step-num">2</span> Inicio, Tempos y Audio</button>
-        <button class="nav-tab" data-tab="tab-lyrics"><span class="step-num">3</span> Estudio Vocal y Letras</button>
-        <button class="nav-tab" data-tab="tab-highway"><span class="step-num">4</span> Vista Previa 3D</button>
-        <button class="nav-tab" data-tab="tab-export"><span class="step-num">5</span> Datos y Exportar</button>
-        <button class="nav-tab" data-tab="tab-about">Informacion</button>
-    </nav>
-
-    <main class="main-container">
-
-        <!-- PASO 1: MIDI E INSTRUMENTOS -->
-        <section id="tab-tracks" class="tab-pane active">
-            <div class="drop-zone" id="midiDropZone">
-                <input type="file" id="midiFileInput" accept=".mid,.midi,audio/midi,audio/*,image/png,image/jpeg" multiple>
-                <div class="drop-zone-icon">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                        <polyline points="17 8 12 3 7 8"/>
-                        <line x1="12" y1="3" x2="12" y2="15"/>
-                    </svg>
-                </div>
-                <div class="drop-zone-text">Arrastra o selecciona tu archivo MIDI (.mid) aqui</div>
-                <div class="drop-zone-sub">Tambien puedes soltar juntos el audio (.mp3 / .ogg / .wav) y la portada (.png / .jpg) para rellenar los datos automaticamente</div>
-            </div>
-
-            <!-- Tabla de Enrutamiento Inteligente -->
-            <div class="card-panel">
-                <div class="card-title">
-                    <span>Analisis Inteligente de Pistas MIDI y Sugerencias</span>
-                    <div class="d-flex flex-wrap gap-2">
-                        <button class="btn btn-sm btn-primary-glow" id="btnAutoAssign">Aplicar Todas las Sugerencias</button>
-                        <button class="btn btn-sm btn-outline-light" id="btnStopMidiPreview">Detener Escucha</button>
-                    </div>
-                </div>
-                <div class="instruction-banner">
-                    Chart-Lab analiza el instrumento General MIDI (GM), el rango tonal, los pitch bends y la polifonia de cada pista para sugerirte el instrumento ideal. Puedes asignar <strong>dos o mas pistas al mismo instrumento</strong> (por ejemplo mano izquierda y derecha de Piano hacia Teclados) y se combinaran automaticamente.
+    <div class="app-shell">
+        <!-- BARRA SUPERIOR DEL ESTUDIO -->
+        <header class="topbar">
+            <div class="topbar-left">
+                <div class="brand">
+                    <span class="brand-icon">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M2 12h3l2-7 4 14 3-9 2 4h6"/>
+                        </svg>
+                    </span>
+                    <span>Chart-Lab</span>
                 </div>
 
-                <div class="table-responsive">
-                    <table class="table-dark-custom">
-                        <thead>
-                            <tr>
-                                <th>Canal / Pista</th>
-                                <th>Nombre y GM Detectado</th>
-                                <th>Notas / Rango</th>
-                                <th>Sugerencia Automatica</th>
-                                <th>Escuchar</th>
-                                <th>Instrumento Destino</th>
-                            </tr>
-                        </thead>
-                        <tbody id="trackRoutingBody">
-                            <tr>
-                                <td colspan="6" class="text-center text-muted py-4">
-                                    Sube un archivo MIDI arriba o pulsa <strong>Cargar Demo</strong> en la barra superior para comenzar.
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
+                <div class="project-pill">
+                    <span class="project-title" id="topbarProjectTitle">Sin proyecto abierto</span>
+                    <span class="mode-chip" id="topbarModeChip">Listo</span>
+                    <span class="mono muted" style="font-size:11px;" id="topbarBpmChip">-- BPM</span>
                 </div>
             </div>
 
-            <!-- Presets, Dificultades y Parametros -->
-            <div class="card-panel">
-                <div class="card-title">
-                    <span>Perfiles Rapidos, Dificultades y Generacion Automatica</span>
-                    <div class="d-flex flex-wrap gap-2 align-items-center">
-                        <div class="diff-toggle-group" title="Selecciona que dificultades generar automaticamente">
-                            <span class="text-muted small">Dificultades:</span>
-                            <label><input type="checkbox" id="chkDiffExpert" checked> Expert</label>
-                            <label><input type="checkbox" id="chkDiffHard" checked> Hard</label>
-                            <label><input type="checkbox" id="chkDiffMedium" checked> Medium</label>
-                            <label><input type="checkbox" id="chkDiffEasy" checked> Easy</label>
+            <div class="topbar-actions">
+                <button class="btn btn-sm" id="btnTopImportFiles" title="Abrir archivo MIDI, notes.chart, notes.mid, song.ini, paquete .zip o audio">Abrir Archivo / ZIP</button>
+                <button class="btn btn-sm" id="btnTopImportFolder" title="Importar una carpeta completa de cancion de Clone Hero / YARG">Abrir Carpeta</button>
+                <button class="btn btn-sm" id="btnLoadDemo">Demo</button>
+                <button class="btn btn-sm btn-primary" id="btnAutoPilot" title="Asigna pistas o completa dificultades faltantes, sincroniza vocales, tempos y song.ini en 1 clic">Auto-Ajustar Todo</button>
+                <button class="btn btn-sm btn-emerald" id="btnTopExport">Exportar ZIP</button>
+            </div>
+        </header>
+
+        <!-- BARRA LATERAL DE SALAS (ICON RAIL) -->
+        <aside class="nav-rail">
+            <div class="rail-group">
+                <button class="rail-btn active" data-room="room-project" title="Importar archivos, charts existentes o asignar pistas MIDI">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                    <span>Proyecto</span>
+                </button>
+                <button class="rail-btn" data-room="room-studio" title="Vista principal DAW: Highway 3D, Onda de inicio, Tempos y Mezclador juntos">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/><line x1="3" y1="15" x2="21" y2="15"/></svg>
+                    <span>Estudio</span>
+                </button>
+                <button class="rail-btn" data-room="room-vocals" title="Estudio Vocal: Piano Roll, slides (+), whistle notes, vibrato, LRC y secciones">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+                    <span>Vocales</span>
+                </button>
+                <button class="rail-btn" data-room="room-export" title="Datos de la cancion, portada, niveles de dificultad y descarga">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    <span>Exportar</span>
+                </button>
+            </div>
+
+            <div class="rail-group">
+                <button class="rail-btn" id="btnOpenInfoModal" title="Acerca de Chart-Lab y creditos">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                    <span>Info</span>
+                </button>
+            </div>
+        </aside>
+
+        <!-- AREA PRINCIPAL DE TRABAJO -->
+        <main class="workspace">
+
+            <!-- ==================== SALA 1: PROYECTO E IMPORTACION ==================== -->
+            <section class="room active" id="room-project">
+                <div class="room-scroll">
+                    <!-- Dropzone Universal Compacta -->
+                    <div class="drop-hero" id="universalDropZone">
+                        <div class="drop-hero-info">
+                            <div class="drop-hero-icon">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                            </div>
+                            <div>
+                                <h2>Crea un chart desde MIDI o importa uno ya hecho para editarlo</h2>
+                                <div class="subtext">Arrastra aqui <code>.mid</code>, <code>notes.chart</code>, <code>notes.mid</code>, <code>song.ini</code>, un paquete <code>.zip</code> o los archivos de tu carpeta de Clone Hero / YARG.</div>
+                            </div>
                         </div>
-                        <button class="btn btn-sm btn-outline-info" id="btnReRoll">Recalcular</button>
-                    </div>
-                </div>
-
-                <div class="preset-pill-bar" id="presetPillBar">
-                    <button class="preset-pill active" data-preset="balanced">Balanceado (Estandar)</button>
-                    <button class="preset-pill" data-preset="pop_melodic">Pop / Melodico</button>
-                    <button class="preset-pill" data-preset="rock_classic">Rock Clasico</button>
-                    <button class="preset-pill" data-preset="metal_shred">Metal / Shred + Doble Pedal</button>
-                    <button class="preset-pill" data-preset="casual_easy">Casual / Principiante</button>
-                </div>
-
-                <div class="row g-3">
-                    <div class="col-md-2 col-6">
-                        <label class="form-label small">Trastes (Expert):</label>
-                        <select class="form-select form-select-sm" id="tuningFrets">
-                            <option value="5" selected>5 Trastes (Estandar)</option>
-                            <option value="6">6 Trastes (GHL)</option>
-                            <option value="4">4 Trastes</option>
-                            <option value="3">3 Trastes</option>
-                        </select>
-                    </div>
-                    <div class="col-md-2 col-6">
-                        <label class="form-label small">Polifonia / Acordes:</label>
-                        <select class="form-select form-select-sm" id="tuningMaxChords">
-                            <option value="1">1 Nota (Solo melodia)</option>
-                            <option value="2" selected>Max. 2 Notas</option>
-                            <option value="3">Max. 3 Notas</option>
-                            <option value="4">Max. 4 Notas</option>
-                        </select>
-                    </div>
-                    <div class="col-md-2 col-6">
-                        <label class="form-label small">Estilo de Digitado:</label>
-                        <select class="form-select form-select-sm" id="tuningStyle">
-                            <option value="balanced" selected>Contorno Natural</option>
-                            <option value="melodic">Melodico (Intervalos)</option>
-                            <option value="rhythmic">Ritmico (Acordes firmes)</option>
-                            <option value="taps">Taps en rafagas</option>
-                        </select>
-                    </div>
-                    <div class="col-md-2 col-6">
-                        <label class="form-label small">Umbral HOPO:</label>
-                        <select class="form-select form-select-sm" id="tuningHopoThreshold">
-                            <option value="48">Estricto (1/16)</option>
-                            <option value="65" selected>Estandar CH/YARG (65/192)</option>
-                            <option value="80">Fluido (80/192)</option>
-                            <option value="96">Amplio (1/8)</option>
-                        </select>
-                    </div>
-                    <div class="col-md-2 col-6">
-                        <label class="form-label small">Sustain Minimo:</label>
-                        <select class="form-select form-select-sm" id="tuningMinSustain">
-                            <option value="0.25">1/16 compas</option>
-                            <option value="0.35">Corto</option>
-                            <option value="0.5" selected>1/8 (Corte 70ms)</option>
-                            <option value="0.75">Largo</option>
-                            <option value="1.0">1/4 compas</option>
-                        </select>
-                    </div>
-                    <div class="col-md-2 col-6">
-                        <label class="form-label small">Star Power:</label>
-                        <select class="form-select form-select-sm" id="tuningStarPower">
-                            <option value="8">Cada 8 compases</option>
-                            <option value="12">Cada 12 compases</option>
-                            <option value="16" selected>Cada 16 compases</option>
-                            <option value="24">Cada 24 compases</option>
-                            <option value="0">Desactivado</option>
-                        </select>
-                    </div>
-                    <div class="col-md-3 col-6">
-                        <label class="form-label small">Modo de Bateria:</label>
-                        <select class="form-select form-select-sm" id="tuningDrumPedal">
-                            <option value="pro_single" selected>Pro Drums (Platillos + 1 Pedal)</option>
-                            <option value="pro_double">Pro Drums + Doble Pedal (Expert+)</option>
-                            <option value="four_lane">4 Calles (Sin platillos)</option>
-                            <option value="five_lane">5 Calles (GHWT)</option>
-                        </select>
-                    </div>
-                    <div class="col-md-3 col-6">
-                        <label class="form-label small">Notas Abiertas (Open):</label>
-                        <select class="form-select form-select-sm" id="tuningOpenNotesMode">
-                            <option value="bass_only" selected>Solo en Bajo</option>
-                            <option value="all_fretted">Guitarra y Bajo</option>
-                            <option value="disabled">Desactivadas</option>
-                        </select>
-                    </div>
-                    <div class="col-md-6 col-12">
-                        <label class="form-label small">Densidad Global de Notas (<span id="densityLabel">100%</span>):</label>
-                        <input type="range" class="form-range" id="tuningDensity" min="40" max="100" value="100" step="5">
-                    </div>
-                </div>
-            </div>
-
-            <!-- Panel de Metricas -->
-            <div class="card-panel">
-                <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-                    <div class="card-title mb-0">Metricas y Dificultad Calculada Automaticamente</div>
-                    <div class="d-flex flex-wrap gap-2 align-items-center">
-                        <div class="form-check form-switch me-2">
-                            <input class="form-check-input" type="checkbox" id="chkAutoSyncTiers" checked>
-                            <label class="form-check-label small" for="chkAutoSyncTiers">Auto-actualizar song.ini</label>
-                        </div>
-                        <select class="form-select form-select-sm" id="statsInstSelect" style="width: auto;"></select>
-                        <select class="form-select form-select-sm" id="statsDiffSelect" style="width: auto;">
-                            <option value="Expert" selected>Expert</option>
-                            <option value="Hard">Hard</option>
-                            <option value="Medium">Medium</option>
-                            <option value="Easy">Easy</option>
-                        </select>
-                        <button class="btn btn-sm btn-outline-info" id="btnApplySuggestedDiff">Aplicar Tiers Ahora</button>
-                    </div>
-                </div>
-
-                <div class="row g-2 text-center">
-                    <div class="col-md-2 col-4"><div class="metric-box"><small class="text-muted d-block">Notas Totales</small><span class="fs-5 fw-bold" id="statTotalNotes">0</span></div></div>
-                    <div class="col-md-2 col-4"><div class="metric-box"><small class="text-muted d-block">NPS Promedio</small><span class="fs-5 fw-bold text-info" id="statNpsAvg">0.0</span></div></div>
-                    <div class="col-md-2 col-4"><div class="metric-box"><small class="text-muted d-block">Pico NPS (1s)</small><span class="fs-5 fw-bold text-warning" id="statNpsPeak">0</span></div></div>
-                    <div class="col-md-2 col-4"><div class="metric-box"><small class="text-muted d-block">Acordes</small><span class="fs-5 fw-bold" id="statChords">0</span></div></div>
-                    <div class="col-md-2 col-4"><div class="metric-box"><small class="text-muted d-block">Frases SP</small><span class="fs-5 fw-bold text-primary" id="statStarPower">0</span></div></div>
-                    <div class="col-md-2 col-4"><div class="metric-box metric-box-highlight"><small class="text-info d-block">Tier (0-6)</small><span class="fs-5 fw-bold text-success" id="statSuggestedDiff">Nivel 0</span></div></div>
-                </div>
-            </div>
-        </section>
-
-        <!-- PASO 2: INICIO, TEMPOS Y AUDIO -->
-        <section id="tab-audio" class="tab-pane">
-            <div class="instruction-banner">
-                <strong>Ajuste de Inicio y Sincronizacion:</strong> Sube la cancion completa o pistas separadas (stems). <strong>Arrastra directamente sobre la forma de onda</strong> (izquierda/derecha) o usa los botones de ajuste para alinear el compas <code>M1</code> dorado y la <code>1a Nota</code> morada con el comienzo real del audio. Tambien puedes agregar compases de conteo inicial o editar el mapa de BPM abajo.
-            </div>
-
-            <!-- Sincronizador Visual de Inicio y Forma de Onda -->
-            <div class="card-panel">
-                <div class="card-title">
-                    <span>Sincronizador Visual de Inicio (Arrastra la Onda)</span>
-                    <div class="d-flex flex-wrap gap-2">
-                        <button class="btn btn-sm btn-outline-info" id="btnDetectAudioOnset" title="Analiza el audio para detectar donde termina el silencio inicial">Detectar Silencio Inicial</button>
-                        <button class="btn btn-sm btn-outline-warning" id="btnSnapOffsetPlayhead" title="Mueve el inicio del chart exactamente a la posicion actual del cabezal">Fijar Inicio Aqui</button>
-                        <button class="btn btn-sm btn-outline-light" id="btnAlignFirstNoteM2" title="Desplaza todo el MIDI para que la primera nota empiece exactamente en el compas 2">1a Nota en Compas 2</button>
-                    </div>
-                </div>
-
-                <div class="canvas-waveform-wrapper">
-                    <canvas id="waveformSyncCanvas"></canvas>
-                </div>
-
-                <div class="row g-3 align-items-end mt-2">
-                    <div class="col-lg-5">
-                        <label class="form-label small">Desfase de Inicio del Audio (Offset / delay en ms):</label>
-                        <div class="input-group input-group-sm">
-                            <button class="btn btn-outline-secondary" id="btnOffsetM100">-100</button>
-                            <button class="btn btn-outline-secondary" id="btnOffsetM25">-25</button>
-                            <button class="btn btn-outline-secondary" id="btnOffsetM5">-5</button>
-                            <input type="number" class="form-control text-center fw-bold" id="audioOffsetMs" value="0" step="5">
-                            <button class="btn btn-outline-secondary" id="btnOffsetP5">+5</button>
-                            <button class="btn btn-outline-secondary" id="btnOffsetP25">+25</button>
-                            <button class="btn btn-outline-secondary" id="btnOffsetP100">+100</button>
-                            <button class="btn btn-outline-light" id="btnOffsetZero">0</button>
+                        <div class="drop-hero-actions">
+                            <button class="btn btn-primary" id="btnHeroPickFiles">Seleccionar Archivos / ZIP</button>
+                            <button class="btn" id="btnHeroPickFolder">Importar Carpeta de Cancion</button>
+                            <button class="btn btn-violet" id="btnHeroDemo">Probar Cancion Demo</button>
                         </div>
                     </div>
-                    <div class="col-lg-4">
-                        <label class="form-label small">Mover Inicio del Chart (Conteo / Lead-In en Compases):</label>
-                        <div class="btn-group btn-group-sm w-100">
-                            <button class="btn btn-outline-info" id="btnShiftMinus1M">-1 Compas</button>
-                            <button class="btn btn-outline-info" id="btnShiftMinus1B">-1 Pulso</button>
-                            <button class="btn btn-outline-info" id="btnShiftPlus1B">+1 Pulso</button>
-                            <button class="btn btn-outline-info" id="btnShiftPlus1M">+1 Compas</button>
-                            <button class="btn btn-outline-info" id="btnShiftPlus2M">+2 Compases</button>
+
+                    <!-- Banner de Modo Chart Importado (visible solo al abrir un chart existente) -->
+                    <div class="imported-banner hidden" id="importedChartBanner">
+                        <div>
+                            <div style="font-weight:700; font-size:13px;">Modo Edicion de Chart Importado activo</div>
+                            <div class="subtext" id="importedChartSummary">Se preservaron las notas originales. Puedes ajustar tempos, inicio, generar dificultades faltantes, editar vocales y re-exportar.</div>
+                        </div>
+                        <div class="row-inline">
+                            <button class="btn btn-sm btn-primary" id="btnGenMissingDiffs">Generar Dificultades Faltantes (H/M/E)</button>
+                            <button class="btn btn-sm" id="btnPolishImported">Normalizar Sustains 70ms + Star Power</button>
+                            <button class="btn btn-sm btn-emerald" id="btnGoToStudioFromBanner">Abrir en Estudio</button>
                         </div>
                     </div>
-                    <div class="col-lg-3">
-                        <label class="form-label small">Zoom Temporal (<span id="waveformZoomLabel">8s</span>):</label>
-                        <input type="range" class="form-range" id="waveformZoom" min="2" max="24" value="8" step="1">
-                    </div>
-                </div>
-            </div>
 
-            <!-- Editor de Mapa de Tempos y Compases -->
-            <div class="card-panel">
-                <div class="card-title">
-                    <span>Editor de Tempos (BPM) y Compases ([SyncTrack])</span>
-                    <div class="d-flex flex-wrap gap-2">
-                        <button class="btn btn-sm btn-violet" id="btnTapTempo">Tap Tempo (Pulsa al ritmo)</button>
-                        <button class="btn btn-sm btn-outline-info" id="btnDetectAudioBpm">Detectar BPM del Audio</button>
-                        <button class="btn btn-sm btn-outline-secondary" id="btnHalfBpm">0.5x BPM</button>
-                        <button class="btn btn-sm btn-outline-secondary" id="btnDoubleBpm">2x BPM</button>
-                        <button class="btn btn-sm btn-outline-warning" id="btnFlattenTempo">Aplanar a BPM Constante</button>
-                    </div>
-                </div>
-
-                <div class="row g-3">
-                    <div class="col-lg-4">
-                        <div class="p-3 rounded" style="background: var(--bg-input); border: 1px solid var(--border-subtle);">
-                            <div class="fw-bold small mb-2 text-info">Anadir Cambio de Tempo / Compas</div>
-                            <div class="row g-2">
-                                <div class="col-4">
-                                    <label class="form-label small">Compas #:</label>
-                                    <input type="number" class="form-control form-control-sm" id="newTempoMeasure" min="1" value="1">
+                    <div class="project-layout">
+                        <!-- Columna Izquierda: Tabla de Pistas MIDI o Resumen de Instrumentos Importados -->
+                        <div class="panel">
+                            <div class="panel-header">
+                                <div>
+                                    <div class="panel-title" id="tracksPanelTitle">Pistas MIDI y Sugerencias Automaticas</div>
+                                    <div class="subtext" id="tracksPanelSub">Detecta programas General MIDI, rango tonal y pitch bends. Puedes combinar varias pistas en un mismo instrumento.</div>
                                 </div>
-                                <div class="col-4">
-                                    <label class="form-label small">Nuevo BPM:</label>
-                                    <input type="number" class="form-control form-control-sm" id="newTempoBpm" min="30" max="320" step="0.5" value="120">
-                                </div>
-                                <div class="col-4">
-                                    <label class="form-label small">Compas (TS):</label>
-                                    <select class="form-select form-select-sm" id="newTempoTs">
-                                        <option value="4/4" selected>4/4</option>
-                                        <option value="3/4">3/4</option>
-                                        <option value="6/8">6/8</option>
-                                        <option value="2/4">2/4</option>
-                                        <option value="5/4">5/4</option>
-                                        <option value="7/8">7/8</option>
-                                    </select>
-                                </div>
-                                <div class="col-12 mt-2">
-                                    <button class="btn btn-sm btn-primary-glow w-100" id="btnAddTempoMarker">Insertar / Actualizar Marcador</button>
+                                <div class="row-inline" id="midiTrackToolbar">
+                                    <button class="btn btn-sm btn-primary" id="btnAutoAssign">Aplicar Sugerencias</button>
+                                    <button class="btn btn-sm" id="btnStopMidiPreview">Detener Escucha</button>
+                                    <button class="btn btn-sm btn-emerald" id="btnOpenStudioQuick">Ir al Estudio</button>
                                 </div>
                             </div>
-                            <div class="small text-muted mt-2" id="tapTempoReadout">Tap Tempo: haz clic varias veces al ritmo de la cancion para medir el BPM exacto.</div>
-                        </div>
-                    </div>
 
-                    <div class="col-lg-8">
-                        <div class="table-scroll-box" style="max-height: 220px;">
-                            <table class="table-dark-custom">
-                                <thead>
-                                    <tr>
-                                        <th>Tick</th>
-                                        <th>Compas</th>
-                                        <th>Tiempo</th>
-                                        <th>BPM (Editable)</th>
-                                        <th>Accion</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="tempoMapBody">
-                                    <tr><td colspan="5" class="text-center text-muted py-3">Carga un archivo MIDI para editar sus tempos.</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Matriz de Stems -->
-            <div class="card-panel">
-                <div class="card-title">
-                    <span>Cancion Maestra y Pistas Separadas (Stems)</span>
-                    <span class="small text-muted">Al subir un .mp3 se leen automaticamente sus etiquetas ID3 y portada</span>
-                </div>
-                <div class="stems-grid">
-                    <div class="stem-card">
-                        <div class="stem-card-header">
-                            <span>Cancion Maestra (song)</span>
-                            <div class="stem-actions">
-                                <button class="btn-toggle" id="stemMute_song">Mute</button>
-                                <button class="btn-toggle solo" id="stemSolo_song">Solo</button>
+                            <div class="table-wrap" style="max-height: calc(100vh - 335px);">
+                                <table class="studio-table">
+                                    <thead id="tracksTableHead">
+                                        <tr>
+                                            <th>Pista / Canal</th>
+                                            <th>Nombre y GM</th>
+                                            <th>Notas / Rango</th>
+                                            <th>Sugerencia Automatica</th>
+                                            <th>Escuchar</th>
+                                            <th>Instrumento Destino</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="trackRoutingBody">
+                                        <tr>
+                                            <td colspan="6" style="text-align:center; padding:38px 16px;" class="muted">
+                                                Sube un archivo MIDI para generar un chart desde cero, o abre un <code>notes.chart</code> / <code>notes.mid</code> / <code>.zip</code> / carpeta existente para editarlo.
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
                             </div>
                         </div>
-                        <input type="file" class="form-control form-control-sm" id="stemFile_song" accept="audio/*">
-                        <small class="text-muted" id="stemName_song">Sin archivo cargado</small>
-                    </div>
-                    <div class="stem-card">
-                        <div class="stem-card-header">
-                            <span>Guitarra (guitar)</span>
-                            <div class="stem-actions">
-                                <button class="btn-toggle" id="stemMute_guitar">Mute</button>
-                                <button class="btn-toggle solo" id="stemSolo_guitar">Solo</button>
-                            </div>
-                        </div>
-                        <input type="file" class="form-control form-control-sm" id="stemFile_guitar" accept="audio/*">
-                        <small class="text-muted" id="stemName_guitar">Sin archivo cargado</small>
-                    </div>
-                    <div class="stem-card">
-                        <div class="stem-card-header">
-                            <span>Bajo (bass)</span>
-                            <div class="stem-actions">
-                                <button class="btn-toggle" id="stemMute_bass">Mute</button>
-                                <button class="btn-toggle solo" id="stemSolo_bass">Solo</button>
-                            </div>
-                        </div>
-                        <input type="file" class="form-control form-control-sm" id="stemFile_bass" accept="audio/*">
-                        <small class="text-muted" id="stemName_bass">Sin archivo cargado</small>
-                    </div>
-                    <div class="stem-card">
-                        <div class="stem-card-header">
-                            <span>Bateria (drums)</span>
-                            <div class="stem-actions">
-                                <button class="btn-toggle" id="stemMute_drums">Mute</button>
-                                <button class="btn-toggle solo" id="stemSolo_drums">Solo</button>
-                            </div>
-                        </div>
-                        <input type="file" class="form-control form-control-sm" id="stemFile_drums" accept="audio/*">
-                        <small class="text-muted" id="stemName_drums">Sin archivo cargado</small>
-                    </div>
-                    <div class="stem-card">
-                        <div class="stem-card-header">
-                            <span>Voz (vocals)</span>
-                            <div class="stem-actions">
-                                <button class="btn-toggle" id="stemMute_vocals">Mute</button>
-                                <button class="btn-toggle solo" id="stemSolo_vocals">Solo</button>
-                            </div>
-                        </div>
-                        <input type="file" class="form-control form-control-sm" id="stemFile_vocals" accept="audio/*">
-                        <small class="text-muted" id="stemName_vocals">Sin archivo cargado</small>
-                    </div>
-                    <div class="stem-card">
-                        <div class="stem-card-header">
-                            <span>Teclados (keys)</span>
-                            <div class="stem-actions">
-                                <button class="btn-toggle" id="stemMute_keys">Mute</button>
-                                <button class="btn-toggle solo" id="stemSolo_keys">Solo</button>
-                            </div>
-                        </div>
-                        <input type="file" class="form-control form-control-sm" id="stemFile_keys" accept="audio/*">
-                        <small class="text-muted" id="stemName_keys">Sin archivo cargado</small>
-                    </div>
-                </div>
-            </div>
-        </section>
 
-        <!-- PASO 3: ESTUDIO VOCAL Y LETRAS (SLIDES, WHISTLE NOTES, VIBRATO, LRC, TAP-SYNC) -->
-        <section id="tab-lyrics" class="tab-pane">
-            <div class="instruction-banner">
-                <strong>Estudio Vocal Pro (YARG / Rock Band / Clone Hero):</strong> Haz clic sobre cualquier tubo azul en el <strong>Piano Roll Vocal</strong> para escucharlo, editar su silaba y aplicar <strong>Slides (<code>+</code>)</strong>, <strong>Whistle Notes</strong> (subidas al registro agudo con divisor de rango <code>%</code>), <strong>Vibrato</strong> o <strong>Talkies (<code>#</code> / <code>^</code>)</strong>. Usa <strong>Auto-Detectar Expresiones</strong> para convertir automaticamente los pitch bends del MIDI en slides vocales reales.
-            </div>
-
-            <!-- Piano Roll Vocal Interactivo -->
-            <div class="card-panel">
-                <div class="card-title">
-                    <span>Piano Roll Vocal Interactivo (Haz clic en cualquier tubo para editar)</span>
-                    <div class="d-flex flex-wrap gap-2 align-items-center">
-                        <button class="btn btn-sm btn-violet" id="btnAutoVocalExpressions" title="Analiza pitch bends, saltos agudos y vibrato del MIDI para generar slides (+), whistles y divisores (%)">Auto-Detectar Slides / Whistles / Vibrato</button>
-                        <button class="btn btn-sm btn-outline-secondary" id="btnSmoothVibrato" title="Combina micro-notas muy cortas en tubos suaves estilo RBN">Suavizar Vibrato</button>
-                        <button class="btn btn-sm btn-outline-success" id="btnPlayVocalPreview">Escuchar Voz</button>
-                        <button class="btn btn-sm btn-outline-warning" id="btnTapSyncMode" title="Pulsa la tecla T o este boton mientras suena la cancion para grabar silabas al vuelo">Tap-Sync (Tecla T): OFF</button>
-                    </div>
-                </div>
-
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                    <div class="vocal-legend">
-                        <span><i class="legend-dot" style="background:#0284c7;"></i>Nota Normal</span>
-                        <span><i class="legend-dot" style="background:#0369a1; border:1px solid #67e8f9;"></i>Slide / Melisma (+)</span>
-                        <span><i class="legend-dot" style="background:#7c3aed; border:1px solid #e879f9;"></i>Whistle Note (C5+)</span>
-                        <span><i class="legend-dot" style="background:#b45309; border:1px solid #fbbf24;"></i>Hablado / Talkie (# / ^)</span>
-                        <span><i class="legend-dot" style="background:#22d3ee;"></i>Frase Overdrive (OD)</span>
-                    </div>
-                    <div class="d-flex gap-3 align-items-center">
-                        <label class="small text-muted mb-0">Zoom:
-                            <input type="range" id="vocalZoom" min="4" max="22" value="10" step="1" style="width:90px; vertical-align:middle;">
-                        </label>
-                        <label class="small text-muted mb-0">Desplazar:
-                            <input type="range" id="vocalRibbonScroll" min="0" max="100" value="0" step="0.2" style="width:170px; vertical-align:middle;">
-                        </label>
-                    </div>
-                </div>
-
-                <div class="canvas-ribbon-wrapper">
-                    <canvas id="vocalPreviewCanvas"></canvas>
-                </div>
-
-                <!-- Inspector de Nota Vocal Seleccionada -->
-                <div class="vocal-inspector-bar" id="vocalInspectorBar">
-                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                        <div class="small fw-bold" id="selectedVocalSummary">Ninguna nota vocal seleccionada. Haz clic en un tubo del Piano Roll superior para editarlo o aplicar slides, whistle notes y vibrato.</div>
-                        <div class="d-flex gap-2 align-items-center">
-                            <span class="badge badge-notes" id="vocalStatsCounter">Notas: 0 | Slides (+): 0 | Whistles: 0</span>
-                            <button class="btn btn-sm btn-outline-info" id="btnAddVocalNote">+ Insertar Nota aqui</button>
-                        </div>
-                    </div>
-
-                    <div class="row g-2 align-items-end" id="vocalEditControls" style="opacity:0.45; pointer-events:none;">
-                        <div class="col-md-2 col-6">
-                            <label class="form-label small mb-1">Silaba:</label>
-                            <input type="text" class="form-control form-control-sm font-monospace" id="editVocalSyllable" placeholder="ej. lo- o +">
-                        </div>
-                        <div class="col-md-2 col-6">
-                            <label class="form-label small mb-1">Tono (<span id="editVocalPitchName">--</span>):</label>
-                            <div class="input-group input-group-sm">
-                                <button class="btn btn-outline-secondary" id="btnPitchOctDown">-8va</button>
-                                <button class="btn btn-outline-secondary" id="btnPitchDown">-1</button>
-                                <button class="btn btn-outline-secondary" id="btnPitchUp">+1</button>
-                                <button class="btn btn-outline-secondary" id="btnPitchOctUp">+8va</button>
+                        <!-- Columna Derecha: Archivos del Proyecto y Estado -->
+                        <div style="display:flex; flex-direction:column; gap:14px;">
+                            <div class="panel">
+                                <div class="panel-header">
+                                    <span class="panel-title">Archivos Cargados en Proyecto</span>
+                                    <span class="badge badge-green" id="auditBadge">Auditoria: Lista</span>
+                                </div>
+                                <div class="asset-list" id="loadedAssetsList">
+                                    <div class="asset-row"><span class="muted">Fuente Principal</span><span class="mono" id="assetMainSource">Ninguna</span></div>
+                                    <div class="asset-row"><span class="muted">Metadatos (song.ini)</span><span class="mono" id="assetIniStatus">Automatico</span></div>
+                                    <div class="asset-row"><span class="muted">Pistas de Audio</span><span class="mono" id="assetAudioStatus">0 archivos</span></div>
+                                    <div class="asset-row"><span class="muted">Vocales / Letras</span><span class="mono" id="assetVocalsStatus">0 notas</span></div>
+                                    <div class="asset-row"><span class="muted">Portada</span><span class="mono" id="assetCoverStatus">Generada</span></div>
+                                </div>
                             </div>
-                        </div>
-                        <div class="col-md-2 col-6">
-                            <label class="form-label small mb-1">Velocidad del Slide:</label>
-                            <select class="form-select form-select-sm" id="slideSpeedSelect">
-                                <option value="24">Rapido (1/64)</option>
-                                <option value="16" selected>Suave (1/32)</option>
-                                <option value="8">Lento / Glide (1/16)</option>
-                            </select>
-                        </div>
-                        <div class="col-md-6 col-12">
-                            <label class="form-label small mb-1">Expresiones Vocales (1 clic):</label>
-                            <div class="d-flex flex-wrap gap-1">
-                                <button class="btn btn-sm btn-outline-info" id="btnToggleSlide" title="Conecta esta nota como un slide (+) desde la nota anterior">Slide (+)</button>
-                                <button class="btn btn-sm btn-outline-info" id="btnSplitSlideUp" title="Divide esta nota y crea un melisma ascendente (+2 semitonos)">Split Slide +2</button>
-                                <button class="btn btn-sm btn-outline-info" id="btnSplitSlideDown" title="Divide esta nota y crea un descenso suave (-2 semitonos)">Split Slide -2</button>
-                                <button class="btn btn-sm btn-violet" id="btnApplyWhistle" title="Crea una subida suave al registro Whistle (nota silbido) con divisor de rango %">Whistle Note</button>
-                                <button class="btn btn-sm btn-outline-primary" id="btnApplyVibrato" title="Subdivide un sustain en micro-tubos alternantes de vibrato (+)">Vibrato</button>
-                                <button class="btn btn-sm btn-outline-warning" id="btnToggleTalkie" title="Marca como silaba hablada / rap (#)">Talkie (#)</button>
-                                <button class="btn btn-sm btn-outline-warning" id="btnToggleLenientTalkie" title="Marca como talkie generoso (^)">Talkie (^)</button>
-                                <button class="btn btn-sm btn-outline-light" id="btnToggleRangeDiv" title="Inserta divisor de rango vocal (%) para separar octavas extremas">Rango (%)</button>
-                                <button class="btn btn-sm btn-outline-success" id="btnToggleVocalOd" title="Activa Overdrive / Star Power en toda esta frase vocal">Frase OD</button>
-                                <button class="btn btn-sm btn-outline-danger" id="btnDeleteVocalNote" title="Eliminar esta nota vocal">Borrar</button>
+
+                            <div class="panel">
+                                <div class="panel-header">
+                                    <span class="panel-title">Resumen de Intensidad</span>
+                                    <select class="select select-sm select-inline" id="statsInstSelect"></select>
+                                </div>
+                                <div class="stat-grid">
+                                    <div class="stat-card"><div class="subtext">Notas (Expert)</div><div class="stat-val" id="statTotalNotes">0</div></div>
+                                    <div class="stat-card"><div class="subtext">Tier Sugerido</div><div class="stat-val" style="color:var(--emerald);" id="statSuggestedDiff">-</div></div>
+                                    <div class="stat-card"><div class="subtext">NPS Promedio</div><div class="stat-val" style="color:var(--accent);" id="statNpsAvg">0.0</div></div>
+                                    <div class="stat-card"><div class="subtext">Pico NPS / SP</div><div class="stat-val" style="color:var(--amber);" id="statNpsPeak">0</div></div>
+                                </div>
                             </div>
                         </div>
                     </div>
                 </div>
-            </div>
+            </section>
 
-            <div class="row">
-                <!-- Editor de Letras + LRC -->
-                <div class="col-lg-5">
-                    <div class="card-panel">
-                        <div class="card-title">
-                            <span>Editor de Letras y LRC</span>
-                            <div class="d-flex gap-1">
-                                <button class="btn btn-sm btn-outline-secondary" id="btnPreviewSyllables">Dividir Silabas</button>
-                                <button class="btn btn-sm btn-outline-info" id="btnImportMidiLyrics">Del MIDI</button>
+            <!-- ==================== SALA 2: ESTUDIO DAW (HIGHWAY + ONDA + INSPECTOR) ==================== -->
+            <section class="room" id="room-studio">
+                <div class="studio-split">
+                    <!-- Escenario Central: Highway 3D arriba + Onda Sincronizable abajo -->
+                    <div class="studio-stage">
+                        <div class="stage-toolbar">
+                            <div class="row-inline">
+                                <select class="select select-sm select-inline" id="highwayInstSelect" title="Instrumento en pantalla"></select>
+                                <div class="segmented" id="diffSegmented">
+                                    <button type="button" data-diff="Easy">Easy</button>
+                                    <button type="button" data-diff="Medium">Medium</button>
+                                    <button type="button" data-diff="Hard">Hard</button>
+                                    <button type="button" data-diff="Expert" class="active">Expert</button>
+                                </div>
                             </div>
-                        </div>
 
-                        <div class="row g-2 mb-2">
-                            <div class="col-md-7">
-                                <label class="form-label small">Pista MIDI Vocal:</label>
-                                <select class="form-select form-select-sm" id="vocalTrackSelect">
-                                    <option value="">Seleccionar pista...</option>
+                            <div class="row-inline">
+                                <select class="select select-sm select-inline" id="highwaySpeedSelect" title="Velocidad visual de la pista">
+                                    <option value="1.2">Hyperspeed</option>
+                                    <option value="1.8" selected>Velocidad 1.8s</option>
+                                    <option value="2.5">Lenta 2.5s</option>
                                 </select>
-                            </div>
-                            <div class="col-md-5">
-                                <label class="form-label small">Modo Silabico:</label>
-                                <select class="form-select form-select-sm" id="lyricsModeSelect">
-                                    <option value="syllables" selected>Silabas Auto (ES/EN)</option>
-                                    <option value="manual">Guiones Manuales</option>
-                                    <option value="words">Palabras Completas</option>
+                                <select class="select select-sm select-inline" id="playbackRateSelect" title="Velocidad de reproduccion">
+                                    <option value="0.5">0.5x</option>
+                                    <option value="0.75">0.75x</option>
+                                    <option value="1.0" selected>1.0x</option>
+                                    <option value="1.25">1.25x</option>
+                                </select>
+                                <select class="select select-sm select-inline" id="midiAuditionFilter" title="Aislar instrumento en sintetizador MIDI">
+                                    <option value="all" selected>MIDI: Todo</option>
+                                    <option value="guitar">Solo Guitarra</option>
+                                    <option value="bass">Solo Bajo</option>
+                                    <option value="drums">Solo Bateria</option>
+                                    <option value="keys">Solo Teclados</option>
+                                    <option value="vocals">Solo Voz</option>
                                 </select>
                             </div>
                         </div>
 
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <label class="form-label small mb-0">Pega letra normal (1 linea = 1 frase) o formato <code>.lrc</code>:</label>
-                            <small class="text-info fw-semibold" id="syllableMatchBadge">0 silabas</small>
-                        </div>
-                        <textarea class="form-control font-monospace mb-2" id="lyricsTextInput" rows="8" placeholder="Pega tu letra aqui o formato LRC:&#10;[00:12.50] Primera frase de la cancion&#10;[00:16.20] Se-gun-da fra-se con guio-nes"></textarea>
-
-                        <div class="form-check form-switch mb-2">
-                            <input class="form-check-input" type="checkbox" id="chkRespectSlides" checked>
-                            <label class="form-check-label small" for="chkRespectSlides">Respetar tubos de Slide (+), Whistle y Vibrato al alinear</label>
+                        <div class="stage-highway-box">
+                            <canvas id="highwayCanvas"></canvas>
+                            <div class="canvas-overlay-hint">Blanco: HOPO | Cian: Tap | Morado: Abierta | Borde Blanco: Platillo Pro</div>
                         </div>
 
-                        <div class="d-flex gap-2">
-                            <button class="btn btn-primary-glow flex-fill" id="btnAlignLyrics">Sincronizar con Notas Vocales</button>
-                            <button class="btn btn-outline-info" id="btnApplyLrc" title="Usa las marcas [mm:ss.xx] del texto para sincronizar por tiempo exacto">Importar LRC</button>
+                        <div class="stage-waveform-box">
+                            <canvas id="waveformSyncCanvas"></canvas>
+                            <div class="canvas-overlay-hint">Arrastra horizontalmente para mover el inicio (Offset) | Clic para saltar</div>
                         </div>
                     </div>
-                </div>
 
-                <!-- Tabla de Eventos Vocales -->
-                <div class="col-lg-4">
-                    <div class="card-panel">
-                        <div class="card-title">
-                            <span>Eventos Generados (<span id="lyricCountLabel">0</span>)</span>
-                            <small class="text-muted">Clic para saltar</small>
+                    <!-- Panel Inspector Derecho -->
+                    <aside class="inspector">
+                        <div class="inspector-tabs">
+                            <button class="inspector-tab active" data-insp="insp-chart">Chart</button>
+                            <button class="inspector-tab" data-insp="insp-tempo">Inicio y Tempo</button>
+                            <button class="inspector-tab" data-insp="insp-mixer">Audio / Stems</button>
                         </div>
-                        <div class="table-scroll-box">
-                            <table class="table-dark-custom">
-                                <thead>
-                                    <tr>
-                                        <th>Tick</th>
-                                        <th>Tiempo</th>
-                                        <th>Tipo</th>
-                                        <th>Silaba</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="lyricsEventsBody">
-                                    <tr><td colspan="4" class="text-center text-muted py-4">Sin eventos vocales aun.</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
 
-                <!-- Secciones de Practica -->
-                <div class="col-lg-3">
-                    <div class="card-panel">
-                        <div class="card-title">
-                            <span>Secciones de Practica</span>
-                            <button class="btn btn-sm btn-outline-info" id="btnAutoSections">Auto-Detectar</button>
-                        </div>
-                        <div class="input-group input-group-sm mb-3">
-                            <input type="number" class="form-control" id="newSectionMeasure" placeholder="Compas" min="1" value="1" style="max-width: 78px;">
-                            <input type="text" class="form-control" id="newSectionName" placeholder="Verse 1, Chorus...">
-                            <button class="btn btn-outline-info" id="btnAddSection">Anadir</button>
-                        </div>
-                        <div class="table-scroll-box">
-                            <table class="table-dark-custom">
-                                <thead>
-                                    <tr>
-                                        <th>Tick</th>
-                                        <th>Seccion</th>
-                                        <th></th>
-                                    </tr>
-                                </thead>
-                                <tbody id="sectionsListBody">
-                                    <tr><td colspan="3" class="text-center text-muted py-3">Sin secciones.</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <!-- PASO 4: VISTA PREVIA 3D -->
-        <section id="tab-highway" class="tab-pane">
-            <div class="card-panel">
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                    <div class="card-title mb-0">Visualizador 3D en Tiempo Real</div>
-                    <div class="d-flex flex-wrap align-items-center gap-2">
-                        <label class="small text-muted">Instrumento:</label>
-                        <select class="form-select form-select-sm" id="highwayInstSelect" style="width: auto;"></select>
-
-                        <label class="small text-muted">Dificultad:</label>
-                        <select class="form-select form-select-sm" id="highwayDiffSelect" style="width: auto;">
-                            <option value="Expert" selected>Expert</option>
-                            <option value="Hard">Hard</option>
-                            <option value="Medium">Medium</option>
-                            <option value="Easy">Easy</option>
-                        </select>
-
-                        <label class="small text-muted">Velocidad:</label>
-                        <select class="form-select form-select-sm" id="highwaySpeedSelect" style="width: auto;">
-                            <option value="1.2">Hyperspeed (1.2s)</option>
-                            <option value="1.8" selected>Estandar (1.8s)</option>
-                            <option value="2.5">Lenta (2.5s)</option>
-                        </select>
-
-                        <label class="small text-muted">Aislar MIDI:</label>
-                        <select class="form-select form-select-sm" id="midiAuditionFilter" style="width: auto;">
-                            <option value="all" selected>Mezcla Completa</option>
-                            <option value="guitar">Solo Guitarra</option>
-                            <option value="bass">Solo Bajo</option>
-                            <option value="drums">Solo Bateria</option>
-                            <option value="keys">Solo Teclados</option>
-                            <option value="vocals">Solo Voz</option>
-                        </select>
-
-                        <label class="small text-muted">Velocidad Audio:</label>
-                        <select class="form-select form-select-sm" id="playbackRateSelect" style="width: auto;">
-                            <option value="0.5">0.5x</option>
-                            <option value="0.75">0.75x</option>
-                            <option value="1.0" selected>1.0x</option>
-                            <option value="1.25">1.25x</option>
-                        </select>
-                    </div>
-                </div>
-
-                <div class="highway-wrapper">
-                    <canvas id="highwayCanvas"></canvas>
-                </div>
-
-                <div class="d-flex flex-wrap justify-content-center gap-4 mt-3 small text-muted">
-                    <span>Centro Blanco = HOPO</span>
-                    <span>Centro Cian = Nota Tap</span>
-                    <span>Barra Morada = Nota Abierta</span>
-                    <span>Borde Blanco (Bateria) = Platillo Pro Drums</span>
-                    <span>Rieles Cian = Frase Star Power</span>
-                </div>
-            </div>
-        </section>
-
-        <!-- PASO 5: METADATOS Y EXPORTACION -->
-        <section id="tab-export" class="tab-pane">
-            <!-- Buscador Automatico de Datos de la Cancion -->
-            <div class="card-panel">
-                <div class="card-title">
-                    <span>Autocompletado Inteligente de Datos y Portada</span>
-                    <div class="d-flex flex-wrap gap-2">
-                        <button class="btn btn-sm btn-outline-secondary" id="btnAutoFillLocal">Inferir del MIDI / Nombre</button>
-                        <button class="btn btn-sm btn-primary-glow" id="btnSearchCatalog">Buscar Datos y Portada Online</button>
-                    </div>
-                </div>
-                <div class="row g-2 align-items-center">
-                    <div class="col-md-9">
-                        <input type="text" class="form-control form-control-sm" id="catalogSearchInput" placeholder="Escribe 'Artista - Cancion' (ej. Olivia Rodrigo teenage dream) y pulsa Buscar para llenar album, ano, genero y portada...">
-                    </div>
-                    <div class="col-md-3">
-                        <small class="text-muted" id="catalogSearchStatus">Rellena automaticamente titulo, artista, album, ano, genero y portada 600x600.</small>
-                    </div>
-                </div>
-                <div class="catalog-results-grid" id="catalogResultsGrid"></div>
-            </div>
-
-            <div class="row">
-                <div class="col-lg-8">
-                    <div class="card-panel">
-                        <ul class="nav nav-tabs border-secondary mb-3" id="metaSubTabs" role="tablist">
-                            <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#subtab-general" type="button">Datos Principales</button></li>
-                            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#subtab-diffs" type="button">Dificultades (song.ini)</button></li>
-                            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#subtab-engine" type="button">Motor y Vocales</button></li>
-                            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#subtab-credits" type="button">Creditos y Enlaces</button></li>
-                        </ul>
-
-                        <div class="tab-content">
-                            <div class="tab-pane fade show active" id="subtab-general">
-                                <div class="row g-3">
-                                    <div class="col-md-6">
-                                        <label class="form-label small">Titulo de la Cancion (name):</label>
-                                        <input type="text" class="form-control" id="metaName" value="Song Title">
+                        <div class="inspector-body">
+                            <!-- SUBPANEL A: AJUSTES DEL CHART -->
+                            <div class="inspector-pane active" id="insp-chart">
+                                <div class="insp-section">
+                                    <div class="insp-section-title">
+                                        <span>Herramientas Rapidas</span>
                                     </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label small">Artista / Banda (artist):</label>
-                                        <input type="text" class="form-control" id="metaArtist" value="Artist">
+                                    <button class="btn btn-sm btn-primary" id="btnInspGenLower">Generar / Completar Dificultades (H/M/E)</button>
+                                    <button class="btn btn-sm" id="btnInspPolish">Normalizar Sustains 70ms y Star Power</button>
+                                </div>
+
+                                <div class="insp-section" id="midiGenerationSection">
+                                    <div class="insp-section-title">
+                                        <span>Perfil de Conversion MIDI</span>
+                                        <button class="btn btn-xs" id="btnReRoll">Recalcular</button>
                                     </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label small">Album (album):</label>
-                                        <input type="text" class="form-control" id="metaAlbum" value="Album">
+                                    <div class="preset-grid" id="presetPillBar">
+                                        <button class="chip-btn active" data-preset="balanced">Balanceado</button>
+                                        <button class="chip-btn" data-preset="pop_melodic">Pop</button>
+                                        <button class="chip-btn" data-preset="rock_classic">Rock</button>
+                                        <button class="chip-btn" data-preset="metal_shred">Metal</button>
+                                        <button class="chip-btn" data-preset="casual_easy">Casual</button>
                                     </div>
-                                    <div class="col-md-3 col-6">
-                                        <label class="form-label small">Pista # (album_track):</label>
-                                        <input type="number" class="form-control" id="metaAlbumTrack" value="1">
+
+                                    <div class="row-inline" style="justify-content:space-between; font-size:11.5px;">
+                                        <label><input type="checkbox" id="chkDiffExpert" checked> X</label>
+                                        <label><input type="checkbox" id="chkDiffHard" checked> H</label>
+                                        <label><input type="checkbox" id="chkDiffMedium" checked> M</label>
+                                        <label><input type="checkbox" id="chkDiffEasy" checked> E</label>
+                                        <label title="Actualiza tiers en song.ini al instante"><input type="checkbox" id="chkAutoSyncTiers" checked> Auto-Tiers</label>
                                     </div>
-                                    <div class="col-md-3 col-6">
-                                        <label class="form-label small">Ano (year):</label>
-                                        <input type="text" class="form-control" id="metaYear" value="2026">
+
+                                    <div class="grid-2">
+                                        <div>
+                                            <label class="field-label">Trastes</label>
+                                            <select class="select select-sm" id="tuningFrets">
+                                                <option value="5" selected>5 Trastes</option>
+                                                <option value="6">6 Trastes (GHL)</option>
+                                                <option value="4">4 Trastes</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="field-label">Max. Acordes</label>
+                                            <select class="select select-sm" id="tuningMaxChords">
+                                                <option value="1">1 (Melodia)</option>
+                                                <option value="2" selected>2 Notas</option>
+                                                <option value="3">3 Notas</option>
+                                                <option value="4">4 Notas</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="field-label">Estilo</label>
+                                            <select class="select select-sm" id="tuningStyle">
+                                                <option value="balanced" selected>Contorno</option>
+                                                <option value="melodic">Melodico</option>
+                                                <option value="rhythmic">Ritmico</option>
+                                                <option value="taps">Con Taps</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="field-label">HOPO</label>
+                                            <select class="select select-sm" id="tuningHopoThreshold">
+                                                <option value="48">Estricto</option>
+                                                <option value="65" selected>Estandar (65)</option>
+                                                <option value="80">Fluido (80)</option>
+                                                <option value="96">Amplio (96)</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="field-label">Sustain Min.</label>
+                                            <select class="select select-sm" id="tuningMinSustain">
+                                                <option value="0.25">1/16</option>
+                                                <option value="0.5" selected>1/8 (70ms)</option>
+                                                <option value="1.0">1/4</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="field-label">Star Power</label>
+                                            <select class="select select-sm" id="tuningStarPower">
+                                                <option value="8">Cada 8 comp.</option>
+                                                <option value="12">Cada 12 comp.</option>
+                                                <option value="16" selected>Cada 16 comp.</option>
+                                                <option value="0">Sin SP</option>
+                                            </select>
+                                        </div>
                                     </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label small">Genero (genre):</label>
-                                        <input type="text" class="form-control" id="metaGenre" value="Rock">
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label small">Subgenero (sub_genre):</label>
-                                        <input type="text" class="form-control" id="metaSubGenre" value="">
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label small">Charter Principal (charter):</label>
-                                        <input type="text" class="form-control" id="metaCharter" value="Chart-Lab">
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label small">Inicio Preview (ms):</label>
-                                        <input type="number" class="form-control" id="metaPreviewStart" value="15000" step="1000">
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label small">Voz (vocal_gender):</label>
-                                        <select class="form-select" id="metaVocalGender">
-                                            <option value="female" selected>Femenina (female)</option>
-                                            <option value="male">Masculina (male)</option>
+
+                                    <div>
+                                        <label class="field-label">Bateria</label>
+                                        <select class="select select-sm" id="tuningDrumPedal">
+                                            <option value="pro_single" selected>Pro Drums (Platillos + 1 Pedal)</option>
+                                            <option value="pro_double">Pro Drums + Doble Pedal</option>
+                                            <option value="four_lane">4 Calles Est.</option>
+                                            <option value="five_lane">5 Calles (GHWT)</option>
                                         </select>
                                     </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label small">Icono / Playlist:</label>
-                                        <input type="text" class="form-control" id="metaIcon" value="chartlab">
+                                    <div>
+                                        <label class="field-label">Notas Abiertas</label>
+                                        <select class="select select-sm" id="tuningOpenNotesMode">
+                                            <option value="bass_only" selected>Solo en Bajo</option>
+                                            <option value="all_fretted">Guitarra y Bajo</option>
+                                            <option value="disabled">Desactivadas</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <div class="switch-row">
+                                            <span>Densidad de Notas</span>
+                                            <span class="mono" id="densityLabel">100%</span>
+                                        </div>
+                                        <input type="range" id="tuningDensity" min="40" max="100" value="100" step="5" style="width:100%;">
                                     </div>
                                 </div>
                             </div>
 
-                            <div class="tab-pane fade" id="subtab-diffs">
-                                <p class="helper-text">Valores numericos enteros: <code>-1</code> para instrumentos ausentes o de <code>0</code> a <code>6</code> segun dificultad. Se rellenan solos al cargar el MIDI.</p>
-                                <div class="row g-2">
-                                    <div class="col-md-3 col-6"><label class="form-label small">diff_band:</label><input type="number" class="form-control form-control-sm" id="metaDiffBand" min="-1" max="6" value="-1"></div>
-                                    <div class="col-md-3 col-6"><label class="form-label small">diff_guitar:</label><input type="number" class="form-control form-control-sm" id="metaDiffGuitar" min="-1" max="6" value="-1"></div>
-                                    <div class="col-md-3 col-6"><label class="form-label small">diff_bass:</label><input type="number" class="form-control form-control-sm" id="metaDiffBass" min="-1" max="6" value="-1"></div>
-                                    <div class="col-md-3 col-6"><label class="form-label small">diff_rhythm:</label><input type="number" class="form-control form-control-sm" id="metaDiffRhythm" min="-1" max="6" value="-1"></div>
-                                    <div class="col-md-3 col-6"><label class="form-label small">diff_guitar_coop:</label><input type="number" class="form-control form-control-sm" id="metaDiffGuitarCoop" min="-1" max="6" value="-1"></div>
-                                    <div class="col-md-3 col-6"><label class="form-label small">diff_guitarghl:</label><input type="number" class="form-control form-control-sm" id="metaDiffGuitarGhl" min="-1" max="6" value="-1"></div>
-                                    <div class="col-md-3 col-6"><label class="form-label small">diff_bassghl:</label><input type="number" class="form-control form-control-sm" id="metaDiffBassGhl" min="-1" max="6" value="-1"></div>
-                                    <div class="col-md-3 col-6"><label class="form-label small">diff_drums:</label><input type="number" class="form-control form-control-sm" id="metaDiffDrums" min="-1" max="6" value="-1"></div>
-                                    <div class="col-md-3 col-6"><label class="form-label small">diff_drums_real:</label><input type="number" class="form-control form-control-sm" id="metaDiffDrumsReal" min="-1" max="6" value="-1"></div>
-                                    <div class="col-md-3 col-6"><label class="form-label small">diff_keys:</label><input type="number" class="form-control form-control-sm" id="metaDiffKeys" min="-1" max="6" value="-1"></div>
-                                    <div class="col-md-3 col-6"><label class="form-label small">diff_vocals:</label><input type="number" class="form-control form-control-sm" id="metaDiffVocals" min="-1" max="6" value="-1"></div>
-                                    <div class="col-md-3 col-6"><label class="form-label small">diff_vocals_harm:</label><input type="number" class="form-control form-control-sm" id="metaDiffVocalsHarm" min="-1" max="6" value="-1"></div>
-                                    <div class="col-md-3 col-6"><label class="form-label small">diff_dance:</label><input type="number" class="form-control form-control-sm" id="metaDiffDance" min="-1" max="6" value="-1"></div>
+                            <!-- SUBPANEL B: INICIO, OFFSET Y TEMPOS -->
+                            <div class="inspector-pane" id="insp-tempo">
+                                <div class="insp-section">
+                                    <div class="insp-section-title">
+                                        <span>Inicio del Audio (Offset ms)</span>
+                                        <button class="btn btn-xs" id="btnOffsetZero">0 ms</button>
+                                    </div>
+                                    <div style="display:grid; grid-template-columns: repeat(3, 1fr) 64px repeat(3, 1fr); gap:4px; align-items:center;">
+                                        <button class="btn btn-xs" id="btnOffsetM100" style="padding:3px 2px;">-100</button>
+                                        <button class="btn btn-xs" id="btnOffsetM25" style="padding:3px 2px;">-25</button>
+                                        <button class="btn btn-xs" id="btnOffsetM5" style="padding:3px 2px;">-5</button>
+                                        <input type="number" class="input input-sm mono" id="audioOffsetMs" value="0" step="5" style="text-align:center; padding:3px 4px;">
+                                        <button class="btn btn-xs" id="btnOffsetP5" style="padding:3px 2px;">+5</button>
+                                        <button class="btn btn-xs" id="btnOffsetP25" style="padding:3px 2px;">+25</button>
+                                        <button class="btn btn-xs" id="btnOffsetP100" style="padding:3px 2px;">+100</button>
+                                    </div>
+                                    <div class="grid-2">
+                                        <button class="btn btn-xs btn-primary" id="btnDetectAudioOnset">Detectar Silencio</button>
+                                        <button class="btn btn-xs btn-amber" id="btnSnapOffsetPlayhead">Fijar en Cabezal</button>
+                                    </div>
+                                    <div>
+                                        <div class="switch-row">
+                                            <span>Zoom de Onda</span>
+                                            <span class="mono" id="waveformZoomLabel">8s</span>
+                                        </div>
+                                        <input type="range" id="waveformZoom" min="2" max="24" value="8" step="1" style="width:100%;">
+                                    </div>
+                                </div>
+
+                                <div class="insp-section">
+                                    <div class="insp-section-title"><span>Mover Inicio del Chart (Lead-In)</span></div>
+                                    <div class="grid-3">
+                                        <button class="btn btn-xs" id="btnShiftMinus1M">-1 Compas</button>
+                                        <button class="btn btn-xs" id="btnShiftMinus1B">-1 Pulso</button>
+                                        <button class="btn btn-xs" id="btnShiftPlus1B">+1 Pulso</button>
+                                        <button class="btn btn-xs" id="btnShiftPlus1M">+1 Compas</button>
+                                        <button class="btn btn-xs" id="btnShiftPlus2M">+2 Comp.</button>
+                                        <button class="btn btn-xs btn-primary" id="btnAlignFirstNoteM2">1a en M2</button>
+                                    </div>
+                                </div>
+
+                                <div class="insp-section">
+                                    <div class="insp-section-title"><span>Tempos (BPM) y Compases</span></div>
+                                    <div class="grid-2">
+                                        <button class="btn btn-xs btn-violet" id="btnTapTempo">Tap Tempo</button>
+                                        <button class="btn btn-xs" id="btnDetectAudioBpm">Detectar BPM</button>
+                                        <button class="btn btn-xs" id="btnHalfBpm">0.5x BPM</button>
+                                        <button class="btn btn-xs" id="btnDoubleBpm">2x BPM</button>
+                                    </div>
+                                    <button class="btn btn-xs btn-amber" id="btnFlattenTempo">Aplanar a BPM Constante</button>
+                                    <div class="subtext" id="tapTempoReadout" style="font-size:11px;">Pulsa Tap Tempo varias veces al ritmo para medir BPM.</div>
+
+                                    <div class="grid-3">
+                                        <div>
+                                            <label class="field-label">Compas</label>
+                                            <input type="number" class="input input-sm" id="newTempoMeasure" min="1" value="1">
+                                        </div>
+                                        <div>
+                                            <label class="field-label">BPM</label>
+                                            <input type="number" class="input input-sm" id="newTempoBpm" min="25" max="360" step="0.5" value="120">
+                                        </div>
+                                        <div>
+                                            <label class="field-label">TS</label>
+                                            <select class="select select-sm" id="newTempoTs">
+                                                <option value="4/4" selected>4/4</option>
+                                                <option value="3/4">3/4</option>
+                                                <option value="6/8">6/8</option>
+                                                <option value="5/4">5/4</option>
+                                                <option value="7/8">7/8</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <button class="btn btn-xs btn-primary" id="btnAddTempoMarker">Insertar / Actualizar BPM</button>
+
+                                    <div class="table-wrap" style="max-height:175px;">
+                                        <table class="studio-table">
+                                            <thead><tr><th>Comp.</th><th>BPM</th><th></th></tr></thead>
+                                            <tbody id="tempoMapBody">
+                                                <tr><td colspan="3" class="muted" style="text-align:center;">Sin tempos</td></tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
                                 </div>
                             </div>
 
-                            <div class="tab-pane fade" id="subtab-engine">
-                                <div class="row g-3">
-                                    <div class="col-md-6">
-                                        <div class="form-check form-switch mt-2">
-                                            <input class="form-check-input" type="checkbox" id="metaProDrums" checked>
-                                            <label class="form-check-label small" for="metaProDrums">pro_drums = 1 (Platillos en CH / YARG)</label>
+                            <!-- SUBPANEL C: MEZCLADOR DE STEMS -->
+                            <div class="inspector-pane" id="insp-mixer">
+                                <div class="subtext">Sube la pista completa o stems separados (.ogg, .mp3, .wav). Si subes un .mp3 se leen automaticamente sus etiquetas ID3 y portada.</div>
+                                <div class="stem-mini-card">
+                                    <div class="stem-mini-top"><span>Cancion Maestra (song)</span><div class="row-inline"><button class="btn-ms" id="stemMute_song">M</button><button class="btn-ms" id="stemSolo_song">S</button></div></div>
+                                    <input type="file" class="input input-sm" id="stemFile_song" accept="audio/*">
+                                    <span class="subtext mono" id="stemName_song" style="font-size:11px;">Sin audio</span>
+                                </div>
+                                <div class="stem-mini-card">
+                                    <div class="stem-mini-top"><span>Guitarra (guitar)</span><div class="row-inline"><button class="btn-ms" id="stemMute_guitar">M</button><button class="btn-ms" id="stemSolo_guitar">S</button></div></div>
+                                    <input type="file" class="input input-sm" id="stemFile_guitar" accept="audio/*">
+                                    <span class="subtext mono" id="stemName_guitar" style="font-size:11px;">Sin audio</span>
+                                </div>
+                                <div class="stem-mini-card">
+                                    <div class="stem-mini-top"><span>Bajo (bass)</span><div class="row-inline"><button class="btn-ms" id="stemMute_bass">M</button><button class="btn-ms" id="stemSolo_bass">S</button></div></div>
+                                    <input type="file" class="input input-sm" id="stemFile_bass" accept="audio/*">
+                                    <span class="subtext mono" id="stemName_bass" style="font-size:11px;">Sin audio</span>
+                                </div>
+                                <div class="stem-mini-card">
+                                    <div class="stem-mini-top"><span>Bateria (drums)</span><div class="row-inline"><button class="btn-ms" id="stemMute_drums">M</button><button class="btn-ms" id="stemSolo_drums">S</button></div></div>
+                                    <input type="file" class="input input-sm" id="stemFile_drums" accept="audio/*">
+                                    <span class="subtext mono" id="stemName_drums" style="font-size:11px;">Sin audio</span>
+                                </div>
+                                <div class="stem-mini-card">
+                                    <div class="stem-mini-top"><span>Voz (vocals)</span><div class="row-inline"><button class="btn-ms" id="stemMute_vocals">M</button><button class="btn-ms" id="stemSolo_vocals">S</button></div></div>
+                                    <input type="file" class="input input-sm" id="stemFile_vocals" accept="audio/*">
+                                    <span class="subtext mono" id="stemName_vocals" style="font-size:11px;">Sin audio</span>
+                                </div>
+                                <div class="stem-mini-card">
+                                    <div class="stem-mini-top"><span>Teclados (keys)</span><div class="row-inline"><button class="btn-ms" id="stemMute_keys">M</button><button class="btn-ms" id="stemSolo_keys">S</button></div></div>
+                                    <input type="file" class="input input-sm" id="stemFile_keys" accept="audio/*">
+                                    <span class="subtext mono" id="stemName_keys" style="font-size:11px;">Sin audio</span>
+                                </div>
+                            </div>
+                        </div>
+                    </aside>
+                </div>
+            </section>
+
+            <!-- ==================== SALA 3: ESTUDIO VOCAL Y LETRAS ==================== -->
+            <section class="room" id="room-vocals">
+                <div class="vocal-layout">
+                    <!-- Piano Roll Vocal + Inspector de Nota Seleccionada -->
+                    <div class="vocal-roll-card">
+                        <div class="row-inline" style="justify-content:space-between;">
+                            <div class="row-inline">
+                                <span class="panel-title">Piano Roll Vocal</span>
+                                <select class="select select-sm select-inline" id="vocalTrackSelect" style="max-width:230px;">
+                                    <option value="">Pista Vocal...</option>
+                                </select>
+                                <span class="badge badge-cyan" id="vocalStatsCounter">Notas: 0 | Slides: 0 | Whistles: 0</span>
+                            </div>
+
+                            <div class="row-inline">
+                                <button class="btn btn-xs btn-violet" id="btnAutoVocalExpressions">Auto Slides / Whistles / Vibrato</button>
+                                <button class="btn btn-xs" id="btnSmoothVibrato">Suavizar Vibrato</button>
+                                <button class="btn btn-xs btn-emerald" id="btnPlayVocalPreview">Escuchar Voz</button>
+                                <button class="btn btn-xs btn-amber" id="btnTapSyncMode">Tap-Sync (T): OFF</button>
+                                <span class="subtext">Zoom</span>
+                                <input type="range" id="vocalZoom" min="4" max="22" value="10" step="1" style="width:72px;">
+                                <span class="subtext">Scroll</span>
+                                <input type="range" id="vocalRibbonScroll" min="0" max="100" value="0" step="0.2" style="width:120px;">
+                            </div>
+                        </div>
+
+                        <div class="vocal-canvas-box">
+                            <canvas id="vocalPreviewCanvas"></canvas>
+                        </div>
+
+                        <!-- Barra Compacta de Edicion de la Nota Vocal Seleccionada -->
+                        <div class="vocal-inspector-strip" id="vocalInspectorBar">
+                            <div class="row-inline" style="justify-content:space-between;">
+                                <span style="font-size:12px; font-weight:600;" id="selectedVocalSummary">Haz clic en cualquier tubo del Piano Roll para escucharlo y aplicar slides (+), whistle notes o vibrato.</span>
+                                <button class="btn btn-xs btn-primary" id="btnAddVocalNote">+ Insertar Nota en Cabezal</button>
+                            </div>
+
+                            <div class="row-inline" id="vocalEditControls" style="opacity:0.4; pointer-events:none; gap:8px;">
+                                <input type="text" class="input input-sm mono" id="editVocalSyllable" placeholder="Silaba" style="width:110px;">
+                                <div class="row-inline" style="gap:3px;">
+                                    <button class="btn btn-xs" id="btnPitchOctDown">-8va</button>
+                                    <button class="btn btn-xs" id="btnPitchDown">-1</button>
+                                    <span class="badge badge-cyan mono" id="editVocalPitchName" style="min-width:40px; justify-content:center;">--</span>
+                                    <button class="btn btn-xs" id="btnPitchUp">+1</button>
+                                    <button class="btn btn-xs" id="btnPitchOctUp">+8va</button>
+                                </div>
+                                <select class="select select-sm select-inline" id="slideSpeedSelect" title="Velocidad del deslizamiento slide">
+                                    <option value="24">Slide Rapido (1/64)</option>
+                                    <option value="16" selected>Slide Suave (1/32)</option>
+                                    <option value="8">Slide Lento (1/16)</option>
+                                </select>
+                                <button class="btn btn-xs btn-primary" id="btnToggleSlide">Slide (+)</button>
+                                <button class="btn btn-xs" id="btnSplitSlideUp">Split +2</button>
+                                <button class="btn btn-xs" id="btnSplitSlideDown">Split -2</button>
+                                <button class="btn btn-xs btn-violet" id="btnApplyWhistle">Whistle Note</button>
+                                <button class="btn btn-xs" id="btnApplyVibrato">Vibrato</button>
+                                <button class="btn btn-xs btn-amber" id="btnToggleTalkie">Talkie #</button>
+                                <button class="btn btn-xs btn-amber" id="btnToggleLenientTalkie">Talkie ^</button>
+                                <button class="btn btn-xs" id="btnToggleRangeDiv">Rango %</button>
+                                <button class="btn btn-xs btn-emerald" id="btnToggleVocalOd">Frase OD</button>
+                                <button class="btn btn-xs btn-danger" id="btnDeleteVocalNote">Borrar</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Parte Inferior en 3 Columnas Limpias -->
+                    <div class="vocal-bottom-grid">
+                        <!-- Letras y LRC -->
+                        <div class="vocal-col" style="gap:8px;">
+                            <div class="row-inline" style="justify-content:space-between;">
+                                <span class="panel-title">Letras y Formato LRC</span>
+                                <div class="row-inline">
+                                    <select class="select select-sm select-inline" id="lyricsModeSelect">
+                                        <option value="syllables" selected>Silabas Auto</option>
+                                        <option value="manual">Guiones Manuales</option>
+                                        <option value="words">Palabras</option>
+                                    </select>
+                                    <button class="btn btn-xs" id="btnPreviewSyllables">Dividir</button>
+                                    <button class="btn btn-xs" id="btnImportMidiLyrics">Del MIDI</button>
+                                </div>
+                            </div>
+                            <textarea class="textarea mono" id="lyricsTextInput" placeholder="Pega la letra (1 linea = 1 frase) o marcas LRC:&#10;[00:12.50] Primera frase de la cancion&#10;[00:16.20] Se-gun-da fra-se"></textarea>
+                            <div class="row-inline" style="justify-content:space-between;">
+                                <label class="row-inline subtext" style="cursor:pointer;"><input type="checkbox" id="chkRespectSlides" checked> Respetar slides (+) y whistles</label>
+                                <span class="badge badge-cyan" id="syllableMatchBadge">0 silabas</span>
+                            </div>
+                            <div class="row-inline">
+                                <button class="btn btn-sm btn-primary" id="btnAlignLyrics" style="flex:1;">Sincronizar con Notas Vocales</button>
+                                <button class="btn btn-sm" id="btnApplyLrc">Importar LRC</button>
+                            </div>
+                        </div>
+
+                        <!-- Eventos Generados -->
+                        <div class="vocal-col" style="gap:8px;">
+                            <div class="row-inline" style="justify-content:space-between;">
+                                <span class="panel-title">Eventos Vocales (<span id="lyricCountLabel">0</span>)</span>
+                                <span class="subtext">Clic para saltar y editar</span>
+                            </div>
+                            <div class="table-wrap">
+                                <table class="studio-table">
+                                    <thead><tr><th>Tiempo</th><th>Tipo</th><th>Silaba</th></tr></thead>
+                                    <tbody id="lyricsEventsBody">
+                                        <tr><td colspan="3" class="muted" style="text-align:center; padding:24px;">Sin eventos vocales.</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- Secciones de Practica -->
+                        <div class="vocal-col" style="gap:8px;">
+                            <div class="row-inline" style="justify-content:space-between;">
+                                <span class="panel-title">Secciones de Practica</span>
+                                <button class="btn btn-xs btn-primary" id="btnAutoSections">Auto</button>
+                            </div>
+                            <div class="row-inline">
+                                <input type="number" class="input input-sm" id="newSectionMeasure" min="1" value="1" style="width:62px;" placeholder="M#">
+                                <input type="text" class="input input-sm" id="newSectionName" placeholder="Chorus 1, Solo..." style="flex:1;">
+                                <button class="btn btn-xs" id="btnAddSection">+</button>
+                            </div>
+                            <div class="table-wrap">
+                                <table class="studio-table">
+                                    <thead><tr><th>Tick</th><th>Seccion</th><th></th></tr></thead>
+                                    <tbody id="sectionsListBody">
+                                        <tr><td colspan="3" class="muted" style="text-align:center; padding:20px;">Sin secciones.</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ==================== SALA 4: DATOS Y EXPORTACION ==================== -->
+            <section class="room" id="room-export">
+                <div class="room-scroll">
+                    <div class="export-layout">
+                        <!-- Columna Izquierda: Ficha de Cancion y Dificultades Visuales -->
+                        <div style="display:flex; flex-direction:column; gap:14px;">
+                            <div class="panel">
+                                <div class="panel-header">
+                                    <span class="panel-title">Autocompletar Datos y Portada</span>
+                                    <div class="row-inline">
+                                        <button class="btn btn-xs" id="btnAutoFillLocal">Inferir del MIDI</button>
+                                        <button class="btn btn-xs btn-primary" id="btnSearchCatalog">Buscar Online</button>
+                                    </div>
+                                </div>
+                                <div class="row-inline">
+                                    <input type="text" class="input input-sm" id="catalogSearchInput" placeholder="Artista y titulo (ej. Ariana Grande hate that i made you love me)..." style="flex:1;">
+                                </div>
+                                <div class="subtext" id="catalogSearchStatus" style="margin-top:6px;">Busca en el catalogo musical para rellenar album, ano, genero y portada 600x600 automaticamente.</div>
+                                <div class="catalog-grid" id="catalogResultsGrid"></div>
+                            </div>
+
+                            <div class="panel">
+                                <div class="panel-header">
+                                    <span class="panel-title">Ficha de la Cancion (song.ini)</span>
+                                </div>
+                                <div class="song-sheet-top">
+                                    <div class="cover-box">
+                                        <canvas id="albumArtCanvas" width="220" height="220"></canvas>
+                                        <button class="btn btn-xs" id="btnPickCover" style="width:100%;">Cambiar Portada</button>
+                                    </div>
+                                    <div class="grid-2">
+                                        <div><label class="field-label">Titulo (name)</label><input type="text" class="input input-sm" id="metaName" value="Song Title"></div>
+                                        <div><label class="field-label">Artista (artist)</label><input type="text" class="input input-sm" id="metaArtist" value="Artist"></div>
+                                        <div><label class="field-label">Album (album)</label><input type="text" class="input input-sm" id="metaAlbum" value="Album"></div>
+                                        <div class="grid-2">
+                                            <div><label class="field-label">Ano</label><input type="text" class="input input-sm" id="metaYear" value="2026"></div>
+                                            <div><label class="field-label">Pista #</label><input type="number" class="input input-sm" id="metaAlbumTrack" value="1"></div>
                                         </div>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <div class="form-check form-switch mt-2">
-                                            <input class="form-check-input" type="checkbox" id="metaFiveLaneDrums">
-                                            <label class="form-check-label small" for="metaFiveLaneDrums">five_lane_drums = 1 (5 Carriles GHWT)</label>
+                                        <div><label class="field-label">Genero</label><input type="text" class="input input-sm" id="metaGenre" value="Rock"></div>
+                                        <div><label class="field-label">Charter Principal</label><input type="text" class="input input-sm" id="metaCharter" value="Chart-Lab"></div>
+                                        <div><label class="field-label">Preview Inicio (ms)</label><input type="number" class="input input-sm" id="metaPreviewStart" value="15000" step="1000"></div>
+                                        <div>
+                                            <label class="field-label">Voz (vocal_gender)</label>
+                                            <select class="select select-sm" id="metaVocalGender">
+                                                <option value="female" selected>Femenina</option>
+                                                <option value="male">Masculina</option>
+                                            </select>
                                         </div>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <div class="form-check form-switch mt-2">
-                                            <input class="form-check-input" type="checkbox" id="metaVocalClampSafe" checked>
-                                            <label class="form-check-label small" for="metaVocalClampSafe">Ajustar octavas Whistle al rango seguro C1-B4 (YARG/RB)</label>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <div class="form-check form-switch mt-2">
-                                            <input class="form-check-input" type="checkbox" id="metaGhwtDeReady">
-                                            <label class="form-check-label small" for="metaGhwtDeReady">Claves adicionales GHWT: Definitive Edition</label>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <div class="form-check form-switch mt-2">
-                                            <input class="form-check-input" type="checkbox" id="metaSustainCutoff">
-                                            <label class="form-check-label small" for="metaSustainCutoff">sustain_cutoff_threshold = 0</label>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label small">Playlist (playlist):</label>
-                                        <input type="text" class="form-control form-control-sm" id="metaPlaylist" value="">
-                                    </div>
-                                    <div class="col-md-12">
-                                        <label class="form-label small">Frase de pantalla de carga (loading_phrase):</label>
-                                        <input type="text" class="form-control form-control-sm" id="metaLoadingPhrase" value="Generado con Chart-Lab">
+                                        <div><label class="field-label">Icono</label><input type="text" class="input input-sm" id="metaIcon" value="chartlab"></div>
+                                        <div><label class="field-label">Frase de Carga</label><input type="text" class="input input-sm" id="metaLoadingPhrase" value="Generado con Chart-Lab"></div>
                                     </div>
                                 </div>
                             </div>
 
-                            <div class="tab-pane fade" id="subtab-credits">
-                                <div class="row g-2">
-                                    <div class="col-md-6"><label class="form-label small">credit_composed_by:</label><input type="text" class="form-control form-control-sm" id="metaCreditComposedBy"></div>
-                                    <div class="col-md-6"><label class="form-label small">credit_produced_by:</label><input type="text" class="form-control form-control-sm" id="metaCreditProducedBy"></div>
-                                    <div class="col-md-6"><label class="form-label small">link_spotify:</label><input type="url" class="form-control form-control-sm" id="metaLinkSpotify"></div>
-                                    <div class="col-md-6"><label class="form-label small">link_youtube:</label><input type="url" class="form-control form-control-sm" id="metaLinkYoutube"></div>
+                            <!-- Matriz Visual Interactiva de Niveles de Dificultad (0-6) -->
+                            <div class="panel">
+                                <div class="panel-header">
+                                    <span class="panel-title">Niveles de Dificultad en song.ini (0 a 6)</span>
+                                    <button class="btn btn-xs btn-primary" id="btnApplySuggestedDiff">Recalcular Automaticamente</button>
+                                </div>
+                                <div class="tier-matrix" id="tierMatrixContainer"></div>
+                            </div>
+                        </div>
+
+                        <!-- Columna Derecha: Formato de Exportacion, Motor y Descarga -->
+                        <div style="display:flex; flex-direction:column; gap:14px;">
+                            <div class="panel" style="display:flex; flex-direction:column; gap:10px;">
+                                <div class="panel-title">Formato de Exportacion</div>
+                                <div class="format-card selected" data-format="dual">
+                                    <div>
+                                        <div style="font-weight:700;">Paquete Dual (Recomendado)</div>
+                                        <div class="subtext">notes.chart + notes.mid (Vocales tonales YARG) + song.ini</div>
+                                    </div>
+                                    <span class="badge badge-cyan">CH + YARG</span>
+                                </div>
+                                <div class="format-card" data-format="chart">
+                                    <div>
+                                        <div style="font-weight:700;">Clone Hero Estandar</div>
+                                        <div class="subtext">notes.chart + song.ini + portada + audio</div>
+                                    </div>
+                                    <span class="badge badge-green">.CHART</span>
+                                </div>
+                                <div class="format-card" data-format="midi">
+                                    <div>
+                                        <div style="font-weight:700;">YARG / Rock Band MIDI</div>
+                                        <div class="subtext">notes.mid binario con PART VOCALS + song.ini</div>
+                                    </div>
+                                    <span class="badge badge-violet">.MID</span>
+                                </div>
+                            </div>
+
+                            <div class="panel" style="display:flex; flex-direction:column; gap:9px;">
+                                <div class="panel-title">Opciones de Motor y Compatibilidad</div>
+                                <label class="switch-row"><span>Pro Drums (platillos CH / YARG)</span><input type="checkbox" id="metaProDrums" checked></label>
+                                <label class="switch-row"><span>Bateria 5 Carriles (GHWT)</span><input type="checkbox" id="metaFiveLaneDrums"></label>
+                                <label class="switch-row"><span>Ajustar Whistle Notes a C1-B4 (YARG/RB)</span><input type="checkbox" id="metaVocalClampSafe" checked></label>
+                                <label class="switch-row"><span>Claves GHWT: Definitive Edition</span><input type="checkbox" id="metaGhwtDeReady"></label>
+                                <label class="switch-row"><span>Corte estricto de sustain (threshold = 0)</span><input type="checkbox" id="metaSustainCutoff"></label>
+                            </div>
+
+                            <div class="panel" style="display:flex; flex-direction:column; gap:10px;">
+                                <div class="panel-title">Descargar Paquete Listo para Songs/</div>
+                                <button class="btn btn-emerald" id="btnExportZip" style="padding:10px 14px; font-size:13px;">Descargar Carpeta Completa (.ZIP)</button>
+                                <div class="grid-2">
+                                    <button class="btn btn-sm" id="btnExportChartOnly">Solo notes.chart</button>
+                                    <button class="btn btn-sm" id="btnExportMidiOnly">Solo notes.mid</button>
+                                    <button class="btn btn-sm" id="btnExportIniOnly">Solo song.ini</button>
+                                    <button class="btn btn-sm" id="btnViewChartText">Ver Codigo</button>
                                 </div>
                             </div>
                         </div>
                     </div>
                 </div>
+            </section>
+        </main>
 
-                <div class="col-lg-4">
-                    <div class="card-panel text-center">
-                        <div class="card-title justify-content-center">Portada del Album (album.png)</div>
-                        <div class="my-2">
-                            <canvas id="albumArtCanvas" width="220" height="220" class="rounded border border-secondary"></canvas>
-                        </div>
-                        <input type="file" class="form-control form-control-sm" id="albumArtInput" accept="image/png,image/jpeg">
-                    </div>
+        <!-- BARRA GLOBAL DE TRANSPORTE -->
+        <footer class="transport-bar">
+            <div class="row-inline">
+                <button class="btn btn-sm btn-emerald" id="btnPlayPause" style="min-width:86px;">Reproducir</button>
+                <button class="btn btn-sm" id="btnRestartVis">Inicio</button>
+            </div>
 
-                    <div class="card-panel">
-                        <div class="card-title">Formato y Descarga Jugable</div>
-                        <div class="mb-3">
-                            <label class="form-label small">Formato del paquete ZIP:</label>
-                            <select class="form-select form-select-sm" id="exportFormatSelect">
-                                <option value="dual" selected>Dual: notes.chart + notes.mid + song.ini (CH + YARG Vocales)</option>
-                                <option value="chart">Estandar Clone Hero: notes.chart + song.ini</option>
-                                <option value="midi">YARG / Rock Band MIDI: notes.mid + song.ini</option>
-                            </select>
-                        </div>
-                        <button class="btn btn-success-glow w-100 py-2 mb-2" id="btnExportZip">Descargar Carpeta Completa (.ZIP)</button>
-                        <div class="d-grid gap-2" style="grid-template-columns: 1fr 1fr;">
-                            <button class="btn btn-outline-info btn-sm" id="btnExportChartOnly">notes.chart</button>
-                            <button class="btn btn-outline-info btn-sm" id="btnExportMidiOnly">notes.mid</button>
-                            <button class="btn btn-outline-info btn-sm" id="btnExportIniOnly">song.ini</button>
-                            <button class="btn btn-outline-light btn-sm" id="btnViewChartText">Inspeccionar</button>
-                        </div>
-                    </div>
+            <div class="scrubber-wrap">
+                <input type="range" class="scrubber-slider" id="timeScrubber" min="0" max="100" value="0" step="0.05">
+                <span class="mono" id="timeDisplay" style="font-size:11.5px; min-width:105px;">0:00.0 / 0:00.0</span>
+                <span class="badge badge-cyan mono" id="measureDisplay">M1.1</span>
+            </div>
+
+            <div class="row-inline">
+                <select class="select select-sm select-inline" id="audioSourceMode" title="Fuente de monitoreo">
+                    <option value="both" selected>MIDI + Audio</option>
+                    <option value="midi_only">Solo MIDI</option>
+                    <option value="stems_only">Solo Audio</option>
+                </select>
+                <span class="subtext">MIDI</span>
+                <input type="range" id="midiSynthVolume" min="0" max="100" value="72" style="width:62px;">
+                <span class="subtext">Audio</span>
+                <input type="range" id="masterStemVolume" min="0" max="100" value="90" style="width:62px;">
+                <button class="btn btn-sm btn-amber" id="btnMetronomeToggle">Metronomo: OFF</button>
+            </div>
+        </footer>
+    </div>
+
+    <!-- MODAL DE INSPECCION DE CODIGO -->
+    <div class="modal-backdrop" id="codeModalBackdrop">
+        <div class="studio-modal">
+            <div class="studio-modal-header">
+                <span class="panel-title mono">Inspector de Codigo Generado</span>
+                <div class="row-inline">
+                    <button class="btn btn-xs btn-primary" id="btnInspectChartTab">notes.chart</button>
+                    <button class="btn btn-xs" id="btnInspectIniTab">song.ini</button>
+                    <button class="btn btn-xs" id="btnCopyChartText">Copiar</button>
+                    <button class="btn btn-xs btn-danger" id="btnCloseCodeModal">Cerrar</button>
                 </div>
             </div>
-        </section>
-
-        <!-- INFORMACION -->
-        <section id="tab-about" class="tab-pane">
-            <div class="card-panel">
-                <div class="card-title">Acerca de Chart-Lab</div>
-                <p class="helper-text">
-                    <strong>Chart-Lab</strong> es un estudio interactivo creado desde cero por <strong>Ey-Liam</strong> pensado para ayudar a jugadores principiantes y creadores casuales a generar sus propios charts a partir de archivos MIDI, comprendiendo en el camino como funcionan los tempos, trastes, dificultades, vocales con slides/whistle notes y metadatos de Clone Hero, YARG y Guitar Hero World Tour: Definitive Edition.
-                </p>
-                <p class="helper-text">
-                    No busca sustituir el trabajo manual milimetrico de charters dedicados en editores profesionales como Moonscraper o REAPER, sino ofrecer un entorno accesible, rapido y educativo para experimentar y disfrutar canciones jugables en minutos.
-                </p>
-                <p class="text-muted small mb-0">
-                    <sub><small>Autor unico del codigo: Ey-Liam. Ideas e inspiracion conceptual: EFHIII (midi-ch), TheBoxyBear (LyricEditor), EmperorJacoba (PenguinChartEditor), Chart-Forge, Octave Studio y documentacion tecnica de RBN/CSC.</small></sub>
-                </p>
+            <div class="studio-modal-body">
+                <textarea class="textarea mono" id="chartTextPreview" rows="22" readonly style="font-size:11.5px;"></textarea>
             </div>
-        </section>
-
-    </main>
-
-    <!-- Barra Global de Transporte Acoplada (accesible desde cualquier pestana) -->
-    <div class="global-transport-bar">
-        <div class="d-flex gap-2 align-items-center">
-            <button class="btn btn-sm btn-success-glow px-3" id="btnPlayPause">Reproducir</button>
-            <button class="btn btn-sm btn-outline-secondary" id="btnRestartVis">Inicio</button>
-        </div>
-
-        <div class="scrubber-container">
-            <input type="range" class="scrubber-slider" id="timeScrubber" min="0" max="100" value="0" step="0.05">
-            <span class="small font-monospace text-light" id="timeDisplay" style="min-width: 118px;">0:00.0 / 0:00.0</span>
-            <span class="badge badge-notes font-monospace" id="measureDisplay">M1.1</span>
-        </div>
-
-        <div class="d-flex flex-wrap gap-2 align-items-center">
-            <select class="form-select form-select-sm" id="audioSourceMode" style="width: auto;" title="Fuente de reproduccion">
-                <option value="both" selected>MIDI + Audio</option>
-                <option value="midi_only">Solo MIDI</option>
-                <option value="stems_only">Solo Audio</option>
-            </select>
-
-            <div class="d-flex align-items-center gap-1" title="Volumen del sintetizador MIDI">
-                <span class="small text-muted">MIDI</span>
-                <input type="range" id="midiSynthVolume" min="0" max="100" value="72" style="width: 68px;">
-                <span class="small font-monospace text-muted" id="midiVolLabel">72%</span>
-            </div>
-
-            <div class="d-flex align-items-center gap-1" title="Volumen de los archivos de audio / stems">
-                <span class="small text-muted">Audio</span>
-                <input type="range" id="masterStemVolume" min="0" max="100" value="90" style="width: 68px;">
-                <span class="small font-monospace text-muted" id="stemVolLabel">90%</span>
-            </div>
-
-            <button class="btn btn-sm btn-outline-warning" id="btnMetronomeToggle">Metronomo: OFF</button>
         </div>
     </div>
 
-    <!-- Pila de Notificaciones Toast -->
+    <!-- MODAL DE INFORMACION Y CREDITOS -->
+    <div class="modal-backdrop" id="infoModalBackdrop">
+        <div class="studio-modal" style="max-width:600px;">
+            <div class="studio-modal-header">
+                <span class="panel-title">Acerca de Chart-Lab</span>
+                <button class="btn btn-xs btn-danger" id="btnCloseInfoModal">Cerrar</button>
+            </div>
+            <div class="studio-modal-body" style="display:flex; flex-direction:column; gap:12px;">
+                <p><strong>Chart-Lab</strong> es un estudio interactivo creado desde cero por <strong>Ey-Liam</strong> pensado para ayudar a jugadores principiantes y creadores casuales a generar o ajustar sus propios charts para Clone Hero, YARG y Guitar Hero World Tour: Definitive Edition.</p>
+                <p class="subtext">Permite importar charts ya hechos (<code>notes.chart</code>, <code>notes.mid</code>, <code>song.ini</code>, <code>.zip</code> o carpetas completas) para completar dificultades, recalibrar tiempos, editar vocales con slides/whistle notes/vibrato y exportar, o crear charts nuevos desde archivos MIDI.</p>
+                <p class="subtext">No busca sustituir el trabajo manual milimetrico en editores dedicados como Moonscraper o REAPER, sino ofrecer un entorno accesible, rapido y educativo para aprender como funciona internamente cada archivo.</p>
+                <div style="border-top:1px solid var(--border-1); padding-top:10px; color:var(--text-3); font-size:11px;">
+                    <sub><small>Autor unico del codigo: Ey-Liam. Ideas e inspiracion conceptual: EFHIII (midi-ch), TheBoxyBear (LyricEditor), EmperorJacoba (PenguinChartEditor), Chart-Forge, Octave Studio y documentacion tecnica de RBN/CSC.</small></sub>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="toast-stack" id="toastStack"></div>
 
-    <!-- Modal de Inspeccion de Codigo .chart / song.ini -->
-    <div class="modal fade" id="chartPreviewModal" tabindex="-1">
-        <div class="modal-dialog modal-xl modal-dialog-scrollable">
-            <div class="modal-content bg-dark text-light border-secondary">
-                <div class="modal-header border-secondary">
-                    <h6 class="modal-title font-monospace">Inspector de Codigo Generado</h6>
-                    <div class="d-flex gap-2 ms-auto me-3">
-                        <button class="btn btn-sm btn-outline-info" id="btnInspectChartTab">notes.chart</button>
-                        <button class="btn btn-sm btn-outline-info" id="btnInspectIniTab">song.ini</button>
-                    </div>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <textarea class="form-control bg-black text-light font-monospace small" id="chartTextPreview" rows="20" readonly></textarea>
-                </div>
-                <div class="modal-footer border-secondary">
-                    <button class="btn btn-sm btn-outline-info" id="btnCopyChartText">Copiar al Portapapeles</button>
-                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cerrar</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <footer class="app-footer">
-        <span>Creado por Ey-Liam</span> &bull; <sub><small>Inspiracion conceptual: EFHIII y herramientas de la comunidad de rhythm games</small></sub>
-    </footer>
-
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script src="js/core/midi-parser.js"></script>
     <script src="js/core/charter-engine.js"></script>
+    <script src="js/core/chart-importer.js"></script>
     <script src="js/core/lyrics-aligner.js"></script>
     <script src="js/core/chart-validator.js"></script>
     <script src="js/core/metadata-resolver.js"></script>

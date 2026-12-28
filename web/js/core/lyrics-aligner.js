@@ -19,8 +19,10 @@ class LyricsAligner {
         if (trimmed === '+') return ['+'];
 
         if (trimmed.includes('-')) {
-            return trimmed.split('-').filter(Boolean).map((part, idx, arr) =>
-                idx < arr.length - 1 ? `${part}-` : part
+            const trailingDash = trimmed.endsWith('-');
+            const splitParts = trimmed.split('-').filter(Boolean);
+            return splitParts.map((part, idx, arr) =>
+                (idx < arr.length - 1 || trailingDash) ? `${part}-` : part
             );
         }
 
@@ -680,7 +682,9 @@ class LyricsAligner {
             const prevGroup = gIdx > 0 ? groups[gIdx - 1] : null;
             const prevEnd = prevGroup ? (prevGroup.notes[prevGroup.notes.length - 1].tick + prevGroup.notes[prevGroup.notes.length - 1].durationTicks) : 0;
 
-            const startTick = Math.max(prevEnd + Math.round(phrasePad / 2), Math.max(0, first.tick - phrasePad));
+            const startTick = prevGroup
+                ? Math.max(prevEnd + Math.round(phrasePad / 2), Math.max(0, first.tick - phrasePad))
+                : Math.max(0, first.tick - phrasePad);
             const endTick = Math.max(startTick + res, last.tick + last.durationTicks + phrasePad);
 
             phrases.push({
@@ -720,7 +724,8 @@ class LyricsAligner {
             });
         });
 
-        events.sort((a, b) => a.tick - b.tick);
+        const typePriority = { phrase_end: 0, phrase_start: 1, lyric: 2 };
+        events.sort((a, b) => a.tick - b.tick || (typePriority[a.type] ?? 2) - (typePriority[b.type] ?? 2));
         return { events, phrases };
     }
 

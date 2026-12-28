@@ -89,9 +89,9 @@ class CharterEngine {
             const isVocalName = /\b(vox|vocal|vocals|voice|voz|cant|sing|lead vox|melod|choir|coro|lyric|harm)\b/.test(name) ||
                                 name.includes('voice') || name.includes('vocal') || name.includes('vox');
             if (isVocalName) {
-                const isHarm = name.includes('harm') || name.includes('back') || name.includes('coro') || name.includes('bgv') || trk.notes.length < 100;
-                addScore(isHarm ? 'harm1' : 'vocals', 88, 'Nombre vocal');
-                addScore('vocals', isHarm ? 65 : 94, 'Nombre vocal');
+                const isExplicitHarm = name.includes('harm') || name.includes('back') || name.includes('coro') || name.includes('bgv');
+                addScore(isExplicitHarm ? 'harm1' : 'vocals', 96, 'Nombre vocal');
+                if (!isExplicitHarm) addScore('harm1', 64, 'Alternativa armonia vocal');
             }
             if (gm !== null && (gm === 52 || gm === 53 || gm === 54 || gm === 85 || gm === 91)) {
                 addScore('vocals', 84, `GM #${gm} (${trk.gmName})`);
@@ -401,7 +401,8 @@ class CharterEngine {
 
             if (spEveryMeasures > 0) {
                 const measureIdx = Math.floor(tick / (res * 4));
-                if (measureIdx > 0 && measureIdx % spEveryMeasures === 0) {
+                const firstSpMeasure = Math.max(4, Math.floor(spEveryMeasures / 2));
+                if (measureIdx >= firstSpMeasure && ((measureIdx - firstSpMeasure) % spEveryMeasures === 0)) {
                     const spStartTick = measureIdx * res * 4;
                     if (!starPowerPhrases.some(sp => Math.abs(sp.tick - spStartTick) < res * 2)) {
                         starPowerPhrases.push({ tick: spStartTick, lengthTicks: res * 4 });
@@ -573,6 +574,177 @@ class CharterEngine {
         }
 
         return tiers;
+    }
+
+    /**
+     * Genera automaticamente dificultades inferiores (Hard, Medium, Easy) a partir de un chart Expert importado
+     * respetando estandares CSC (sin naranja en Medium, sin azul/naranja en Easy, reduccion de acordes y densidad).
+     */
+    static generateMissingLowerDifficulties(parsedMidi, generatedCharts, overwriteExisting = false) {
+        if (!parsedMidi || !generatedCharts) return 0;
+        const res = parsedMidi.resolution || 480;
+        let createdCount = 0;
+
+        Object.entries(generatedCharts).forEach(([instKey, diffsObj]) => {
+            const expert = diffsObj.Expert;
+            if (!expert || !expert.notes || expert.notes.length === 0) return;
+
+            const isDrums = instKey === 'drums';
+            const isGhl = instKey === 'ghl_guitar' || instKey === 'ghl_bass';
+
+            const configs = [
+                { diff: 'Hard',   maxFret: isGhl ? 5 : 4, maxChord: 2, minStep: Math.round(res / 4), allowOpen: false, allowDoubleKick: false },
+                { diff: 'Medium', maxFret: 3,             maxChord: 2, minStep: Math.round(res / 2), allowOpen: false, allowDoubleKick: false },
+                { diff: 'Easy',   maxFret: 2,             maxChord: 1, minStep: res,                 allowOpen: false, allowDoubleKick: false }
+            ];
+
+            configs.forEach(cfg => {
+                if (!overwriteExisting && diffsObj[cfg.diff] && diffsObj[cfg.diff].notes && diffsObj[cfg.diff].notes.length > 0) {
+                    return;
+                }
+
+                // Agrupar notas de Expert por tick
+                const byTick = new Map();
+                expert.notes.forEach(n => {
+                    if (!byTick.has(n.tick)) byTick.set(n.tick, []);
+                    byTick.get(n.tick).push(n);
+                });
+
+                const sortedTicks = Array.from(byTick.keys()).sort((a, b) => a - b);
+                const reduced = [];
+                let lastEmittedTick = -999999;
+
+                sortedTicks.forEach(tick => {
+                    // Respetar separacion minima por dificultad salvo notas en tiempo fuerte
+                    if (tick - lastEmittedTick < cfg.minStep && (tick % res !== 0)) return;
+
+                    let chord = byTick.get(tick).slice().sort((a, b) => a.fret - b.fret);
+
+                    if (isDrums) {
+                        if (cfg.diff === 'Easy') {
+                            chord = chord.filter(n => n.fret !== 0 && n.rawChartFret !== 32);
+                        }
+                        if (!cfg.allowDoubleKick) {
+                            chord = chord.filter(n => n.rawChartFret !== 32);
+                        }
+                        if (chord.length === 0) return;
+                        const maxHits = cfg.diff === 'Easy' ? 1 : 2;
+                        chord.slice(0, maxHits).forEach(n => {
+                            reduced.push({ ...n, cymbalFlag: cfg.diff === 'Easy' ? null : n.cymbalFlag });
+                        });
+                    } else {
+                        const used = new Set();
+                        let emittedInChord = 0;
+                        for (const n of chord) {
+                            if (emittedInChord >= cfg.maxChord) break;
+                            let f = n.fret;
+                            if (f === 7 && !cfg.allowOpen) f = 0;
+                            if (f > cfg.maxFret && f !== 7) {
+                                f = Math.round((f / 4) * cfg.maxFret);
+                            }
+                            f = Math.max(0, Math.min(cfg.maxFret, f));
+                            while (used.has(f) && used.size <= cfg.maxFret) {
+                                f = (f + 1) % (cfg.maxFret + 1);
+                            }
+                            if (used.has(f)) continue;
+                            // Evitar estiramiento Verde+Naranja en Hard
+                            if (cfg.diff === 'Hard' && f === 4 && used.has(0)) f = 3;
+                            used.add(f);
+                            reduced.push({
+                                ...n,
+                                fret: f,
+                                rawChartFret: f,
+                                isTap: false
+                            });
+                            emittedInChord++;
+                        }
+                    }
+
+                    lastEmittedTick = tick;
+                });
+
+                diffsObj[cfg.diff] = {
+                    notes: reduced,
+                    starPower: (expert.starPower || []).map(sp => ({ ...sp }))
+                };
+                createdCount++;
+            });
+        });
+
+        return createdCount;
+    }
+
+    /**
+     * Desplaza todas las notas y Star Power de un chart importado y recalcula timestamps
+     */
+    static shiftAndRefreshCharts(parsedMidi, generatedCharts, deltaTicks = 0) {
+        if (!parsedMidi || !generatedCharts) return;
+        const shift = Math.round(deltaTicks || 0);
+        Object.values(generatedCharts).forEach(diffsObj => {
+            Object.values(diffsObj).forEach(td => {
+                (td.notes || []).forEach(n => {
+                    if (shift !== 0) n.tick = Math.max(0, n.tick + shift);
+                    n.timeSec = parsedMidi.tickToSeconds(n.tick);
+                    n.sustainSec = n.sustainTicks > 0
+                        ? Math.max(0, parsedMidi.tickToSeconds(n.tick + n.sustainTicks) - n.timeSec)
+                        : 0;
+                });
+                (td.starPower || []).forEach(sp => {
+                    if (shift !== 0) sp.tick = Math.max(0, sp.tick + shift);
+                    sp.timeSec = parsedMidi.tickToSeconds(sp.tick);
+                    sp.endSec = parsedMidi.tickToSeconds(sp.tick + sp.lengthTicks);
+                });
+            });
+        });
+    }
+
+    /**
+     * Aplica recorte limpio de 70ms a sustains y regenera Star Power en charts importados
+     */
+    static polishImportedCharts(parsedMidi, generatedCharts, starPowerEveryMeasures = 16) {
+        if (!parsedMidi || !generatedCharts) return 0;
+        const res = parsedMidi.resolution || 480;
+        let polished = 0;
+
+        Object.entries(generatedCharts).forEach(([instKey, diffsObj]) => {
+            Object.values(diffsObj).forEach(td => {
+                const notes = td.notes || [];
+                for (let i = 0; i < notes.length; i++) {
+                    const n = notes[i];
+                    if (n.sustainTicks > 0) {
+                        const next = notes.slice(i + 1).find(x => x.tick > n.tick);
+                        if (next) {
+                            const curSec = parsedMidi.tickToSeconds(n.tick);
+                            const nextSec = parsedMidi.tickToSeconds(next.tick);
+                            const maxEndTick = Math.max(n.tick, parsedMidi.secondsToTick(Math.max(curSec, nextSec - 0.07)));
+                            if (n.tick + n.sustainTicks > maxEndTick) {
+                                n.sustainTicks = Math.max(0, maxEndTick - n.tick);
+                                if (n.sustainTicks < Math.round(res / 6)) n.sustainTicks = 0;
+                                polished++;
+                            }
+                        }
+                    }
+                    n.timeSec = parsedMidi.tickToSeconds(n.tick);
+                    n.sustainSec = n.sustainTicks > 0 ? Math.max(0, parsedMidi.tickToSeconds(n.tick + n.sustainTicks) - n.timeSec) : 0;
+                }
+
+                if ((!td.starPower || td.starPower.length === 0) && starPowerEveryMeasures > 0 && notes.length > 0) {
+                    td.starPower = [];
+                    const maxT = notes[notes.length - 1].tick;
+                    for (let m = starPowerEveryMeasures; m * res * 4 < maxT; m += starPowerEveryMeasures) {
+                        const t = m * res * 4;
+                        td.starPower.push({
+                            tick: t,
+                            lengthTicks: res * 4,
+                            timeSec: parsedMidi.tickToSeconds(t),
+                            endSec: parsedMidi.tickToSeconds(t + res * 4)
+                        });
+                    }
+                }
+            });
+        });
+
+        return polished;
     }
 }
 
