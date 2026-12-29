@@ -772,12 +772,11 @@ document.addEventListener('DOMContentLoaded', () => {
             const loadedM = [videoFile?.name, bgImageFile?.name, iconImageFile?.name].filter(Boolean).join(', ');
             showToast(`Multimedia cargada automaticamente: ${loadedM}`, 'success');
         }
-        for (const af of audioFiles) {
-            const slot = audioFiles.length === 1 && !af.name.toLowerCase().match(/guitar|bass|drum|vocal|key/)
-                ? 'song' : ChartImporter.guessAudioStemSlot(af.name);
+        const audioSlots = ChartImporter.assignUniqueAudioStemSlots(audioFiles);
+        for (const { slot, file: af } of audioSlots) {
             await handleStemUpload(slot, af, true);
         }
-        if (audioFiles.length > 0) showToast(`${audioFiles.length} pista(s) de audio cargadas.`, 'success');
+        if (audioSlots.length > 0) showToast(`${audioSlots.length} pista(s) de audio cargadas en slots individuales.`, 'success');
         updateTopbarSummary();
     };
 
@@ -1623,29 +1622,67 @@ document.addEventListener('DOMContentLoaded', () => {
         } else if (r) r.textContent = 'Sigue pulsando al ritmo...';
     });
 
+    const ALL_STEM_SLOTS = [
+        'song', 'guitar', 'rhythm', 'bass', 'drums', 'keys', 'vocals',
+        'drums_1', 'drums_2', 'drums_3', 'drums_4', 'vocals_1', 'vocals_2', 'crowd', 'preview'
+    ];
+    const ADVANCED_STEM_SLOTS = new Set(['drums_1', 'drums_2', 'drums_3', 'drums_4', 'vocals_1', 'vocals_2', 'crowd', 'preview']);
+
+    const refreshStemsCounterUI = () => {
+        const count = Object.keys(audioManager.stems).length;
+        const badge = document.getElementById('stemsLoadedCounter');
+        if (badge) badge.textContent = `${count} / 15 stems`;
+        const assetAudio = document.getElementById('assetAudioStatus');
+        if (assetAudio) assetAudio.textContent = `${count} archivo${count === 1 ? '' : 's'}`;
+    };
+
     const handleStemUpload = async (key, file, silent = false) => {
         const lbl = document.getElementById(`stemName_${key}`);
         if (lbl) lbl.textContent = `Cargando ${file.name}...`;
         try {
-            const dur = await audioManager.loadStemFile(key, file);
-            if (lbl) lbl.textContent = `${file.name} (${dur.toFixed(1)}s)`;
+            const { duration, decoded } = await audioManager.loadStemFile(key, file);
+            if (lbl) lbl.textContent = decoded ? `${file.name} (${duration.toFixed(1)}s)` : `${file.name} (listo para ZIP)`;
+            if (ADVANCED_STEM_SLOTS.has(key)) {
+                const det = document.getElementById('advancedStemsDetails');
+                if (det) det.open = true;
+            }
             markRoomDone('room-studio', true);
+            refreshStemsCounterUI();
             updateTopbarSummary();
             if (file.name.toLowerCase().endsWith('.mp3')) {
                 const id3 = await MetadataResolver.extractId3FromAudioFile(file);
                 if (id3) { applyMetadataObject(id3, false); if (!silent) showToast(`Audio + etiquetas ID3v2 leidas de ${file.name}.`, 'success'); return; }
             }
-            if (!silent) showToast(`Audio cargado en ${key}.`, 'success');
+            if (!silent) {
+                showToast(
+                    decoded ? `Audio cargado en ${key}.` : `${file.name} guardado en ${key} para ZIP (codec no reproducible en navegador).`,
+                    decoded ? 'success' : 'info'
+                );
+            }
         } catch (err) {
-            if (lbl) lbl.textContent = 'Error de formato';
-            if (!silent) showToast(`Error decodificando ${file.name}.`, 'error');
+            if (lbl) lbl.textContent = 'Error leyendo archivo';
+            if (!silent) showToast(`Error leyendo ${file.name}.`, 'error');
         }
     };
 
-    ['song', 'guitar', 'bass', 'drums', 'vocals', 'keys'].forEach(key => {
-        document.getElementById(`stemFile_${key}`)?.addEventListener('change', (e) => { if (e.target.files[0]) handleStemUpload(key, e.target.files[0]); });
+    document.getElementById('btnBatchUploadStems')?.addEventListener('click', () => document.getElementById('batchStemsInput')?.click());
+    document.getElementById('batchStemsInput')?.addEventListener('change', async (e) => {
+        const pairs = ChartImporter.assignUniqueAudioStemSlots(e.target.files);
+        for (const { slot, file } of pairs) {
+            await handleStemUpload(slot, file, true);
+        }
+        e.target.value = '';
+        if (pairs.length > 0) showToast(`${pairs.length} stem(s) asignados automaticamente.`, 'success');
+    });
+
+    ALL_STEM_SLOTS.forEach(key => {
+        document.getElementById(`stemFile_${key}`)?.addEventListener('change', (e) => {
+            if (e.target.files[0]) handleStemUpload(key, e.target.files[0]);
+            e.target.value = '';
+        });
         const mBtn = document.getElementById(`stemMute_${key}`);
         const sBtn = document.getElementById(`stemSolo_${key}`);
+        const cBtn = document.getElementById(`stemClear_${key}`);
         mBtn?.addEventListener('click', () => {
             if (!audioManager.stems[key]) return;
             audioManager.stems[key].mute = !audioManager.stems[key].mute;
@@ -1657,6 +1694,17 @@ document.addEventListener('DOMContentLoaded', () => {
             audioManager.stems[key].solo = !audioManager.stems[key].solo;
             sBtn.classList.toggle('active-solo', audioManager.stems[key].solo);
             if (audioManager.isPlaying) audioManager.seek(audioManager.getCurrentTimeSec());
+        });
+        cBtn?.addEventListener('click', () => {
+            if (!audioManager.stems[key]) return;
+            audioManager.removeStem(key);
+            const lbl = document.getElementById(`stemName_${key}`);
+            if (lbl) lbl.textContent = 'Sin audio';
+            mBtn?.classList.remove('active-mute');
+            sBtn?.classList.remove('active-solo');
+            refreshStemsCounterUI();
+            updateTopbarSummary();
+            showToast(`Stem ${key} quitado.`, 'info');
         });
     });
 

@@ -575,7 +575,7 @@ class ChartImporter {
             const baseName = entry.name.split('/').pop();
             if (!baseName || baseName.startsWith('.')) continue;
             const low = baseName.toLowerCase();
-            if (/\.(chart|mid|midi|ini|png|jpg|jpeg|ogg|mp3|wav|flac|opus|m4a)$/.test(low)) {
+            if (/\.(chart|mid|midi|ini|png|jpg|jpeg|webp|mp4|webm|ogv|mkv|mov|ogg|mp3|wav|flac|opus|m4a)$/.test(low)) {
                 const blob = await entry.async('blob');
                 const file = new File([blob], baseName, { type: blob.type });
                 extractedFiles.push(file);
@@ -585,16 +585,52 @@ class ChartImporter {
     }
 
     /**
-     * Clasifica un archivo de audio por nombre en su slot de stem exacto (song, guitar, bass, drums, vocals, keys)
+     * Clasifica un archivo de audio por nombre en cualquiera de los 15 slots oficiales de Clone Hero / YARG:
+     * song, guitar, rhythm, bass, drums, drums_1..4, keys, vocals, vocals_1..2, crowd, preview
      */
     static guessAudioStemSlot(filename) {
-        const low = (filename || '').toLowerCase();
-        if (low.includes('guitar') || low.includes('rhythm')) return 'guitar';
-        if (low.includes('bass')) return 'bass';
-        if (low.includes('drum')) return 'drums';
-        if (low.includes('vocal') || low.includes('vox') || low.includes('voice')) return 'vocals';
-        if (low.includes('key') || low.includes('piano') || low.includes('synth')) return 'keys';
+        const stem = (filename || '').replace(/\.[^.]+$/, '').toLowerCase().trim();
+        if (stem === 'preview' || stem.includes('preview')) return 'preview';
+        if (stem === 'crowd' || stem.includes('crowd') || stem.includes('audience')) return 'crowd';
+        if (stem === 'drums_1' || stem.includes('drums_1') || stem.includes('kick') || stem.includes('bombo')) return 'drums_1';
+        if (stem === 'drums_2' || stem.includes('drums_2') || stem.includes('snare') || stem.includes('caja')) return 'drums_2';
+        if (stem === 'drums_3' || stem.includes('drums_3') || stem.includes('toms')) return 'drums_3';
+        if (stem === 'drums_4' || stem.includes('drums_4') || stem.includes('cymbal') || stem.includes('overhead')) return 'drums_4';
+        if (stem.includes('drum') || stem.includes('bater') || stem.includes('perc')) return 'drums';
+        if (stem === 'vocals_1' || stem.includes('vocals_1') || stem.includes('harm1')) return 'vocals_1';
+        if (stem === 'vocals_2' || stem.includes('vocals_2') || stem.includes('harm2')) return 'vocals_2';
+        if (stem.includes('vocal') || stem.includes('vox') || stem.includes('voice') || stem.includes('voz')) return 'vocals';
+        if (stem.includes('rhythm') || stem.includes('ritm') || stem.includes('coop')) return 'rhythm';
+        if (stem.includes('guitar') || stem.includes('gtr')) return 'guitar';
+        if (stem.includes('bass') || stem.includes('bajo')) return 'bass';
+        if (stem.includes('key') || stem.includes('piano') || stem.includes('synth') || stem.includes('organ') || stem.includes('teclad')) return 'keys';
         return 'song';
+    }
+
+    /**
+     * Asigna slots unicos a un lote de archivos de audio evitando sobrescrituras accidentales
+     */
+    static assignUniqueAudioStemSlots(audioFiles) {
+        const list = Array.from(audioFiles || []);
+        const used = new Set();
+        const fallbackOrder = ['song', 'rhythm', 'keys', 'guitar', 'bass', 'drums', 'vocals', 'vocals_1', 'vocals_2', 'drums_1', 'drums_2', 'drums_3', 'drums_4', 'crowd'];
+        const pairs = [];
+
+        if (list.length === 1) {
+            const guess = this.guessAudioStemSlot(list[0].name);
+            return [{ slot: guess, file: list[0] }];
+        }
+
+        list.forEach(file => {
+            let slot = this.guessAudioStemSlot(file.name);
+            if (used.has(slot)) {
+                const alt = fallbackOrder.find(k => !used.has(k));
+                if (alt) slot = alt;
+            }
+            used.add(slot);
+            pairs.push({ slot, file });
+        });
+        return pairs;
     }
 }
 

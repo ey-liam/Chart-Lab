@@ -106,29 +106,53 @@ class AudioManager {
 
     async loadStemFile(slotKey, file) {
         this.initContext();
-        const arrayBuf = await file.arrayBuffer();
-        const audioBuffer = await this.ctx.decodeAudioData(arrayBuf);
+        let audioBuffer = null;
+        try {
+            const arrayBuf = await file.arrayBuffer();
+            audioBuffer = await this.ctx.decodeAudioData(arrayBuf.slice(0));
+        } catch (err) {
+            console.warn(`[AudioManager] No se pudo decodificar ${file.name} para vista previa (se conservara intacto para exportar al ZIP):`, err);
+        }
 
         this.stems[slotKey] = {
             buffer: audioBuffer,
             file: file,
             mute: false,
-            solo: false
+            solo: false,
+            decodeFailed: !audioBuffer
         };
 
-        if (audioBuffer.duration > this.durationSec || Object.keys(this.stems).length === 1) {
-            this.durationSec = audioBuffer.duration;
+        if (audioBuffer && slotKey !== 'preview') {
+            if (audioBuffer.duration > this.durationSec || Object.keys(this.stems).filter(k => k !== 'preview').length === 1) {
+                this.durationSec = audioBuffer.duration;
+            }
+            if (slotKey === 'song' || this.waveformPeaks.length === 0) {
+                this.computeWaveformPeaks(audioBuffer, 3200);
+            }
         }
+        return {
+            duration: audioBuffer ? audioBuffer.duration : 0,
+            decoded: !!audioBuffer
+        };
+    }
 
-        if (slotKey === 'song' || this.waveformPeaks.length === 0) {
-            this.computeWaveformPeaks(audioBuffer, 3200);
+    removeStem(slotKey) {
+        if (!this.stems[slotKey]) return;
+        delete this.stems[slotKey];
+        if (this.isPlaying) {
+            this.seek(this.getCurrentTimeSec());
         }
-        return audioBuffer.duration;
+        const primary = this.getPrimaryAudioBuffer();
+        if (primary) {
+            this.computeWaveformPeaks(primary, 3200);
+        } else {
+            this.waveformPeaks = new Float32Array(0);
+        }
     }
 
     getPrimaryAudioBuffer() {
         if (this.stems.song && this.stems.song.buffer) return this.stems.song.buffer;
-        const firstKey = Object.keys(this.stems).find(k => this.stems[k] && this.stems[k].buffer);
+        const firstKey = Object.keys(this.stems).find(k => k !== 'preview' && this.stems[k] && this.stems[k].buffer);
         return firstKey ? this.stems[firstKey].buffer : null;
     }
 
@@ -283,9 +307,9 @@ class AudioManager {
     }
 
     startStemNodes(offsetSec) {
-        const anySolo = Object.values(this.stems).some(s => s.solo);
-        Object.entries(this.stems).forEach(([key, stem]) => {
-            if (!stem.buffer) return;
+        const playableEntries = Object.entries(this.stems).filter(([k, s]) => k !== 'preview' && s && s.buffer);
+        const anySolo = playableEntries.some(([, s]) => s.solo);
+        playableEntries.forEach(([, stem]) => {
             const audible = anySolo ? stem.solo : !stem.mute;
             if (!audible) return;
 
