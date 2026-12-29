@@ -48,6 +48,9 @@ class ChartImporter {
             album_track: 'albumTrack',
             track: 'albumTrack',
             preview_start_time: 'previewStart',
+            preview_end_time: 'previewEnd',
+            video_start_time: 'videoStartTime',
+            video_loop: 'videoLoop',
             delay: 'delayMs',
             icon: 'icon',
             vocal_gender: 'vocalGender',
@@ -76,9 +79,9 @@ class ChartImporter {
             link_youtube: 'linkYoutube'
         };
 
-        const boolKeys = new Set(['proDrums', 'fiveLaneDrums', 'ghwtDeReady']);
+        const boolKeys = new Set(['proDrums', 'fiveLaneDrums', 'ghwtDeReady', 'videoLoop']);
         const intKeys = new Set([
-            'albumTrack', 'previewStart', 'delayMs',
+            'albumTrack', 'previewStart', 'previewEnd', 'videoStartTime', 'delayMs',
             'diffBand', 'diffGuitar', 'diffBass', 'diffRhythm',
             'diffGuitarCoop', 'diffGuitarGhl', 'diffBassGhl',
             'diffDrums', 'diffDrumsReal', 'diffKeys',

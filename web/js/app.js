@@ -279,6 +279,241 @@ document.addEventListener('DOMContentLoaded', () => {
         showToast(`Portada cargada: ${f.name}`, 'success');
     });
 
+    // ==================== MULTIMEDIA Y MARCA: VIDEO, FONDO E ICONO DEL CHARTER ====================
+    const stageVideoEl = document.getElementById('stageVideoPlayer');
+    const videoMiniPreview = document.getElementById('videoMiniPreview');
+    const charterIconCanvas = document.getElementById('charterIconCanvas');
+
+    let stageVideoFile = null;
+    let stageVideoUrl = null;
+    let backgroundFile = null;
+    let backgroundBlob = null;
+    let backgroundUrl = null;
+    let charterIconFile = null;
+    let hasCustomCharterIcon = false;
+    let lastVideoSeekSyncTs = 0;
+
+    const getCleanIconSlug = () => {
+        const raw = (document.getElementById('metaIcon')?.value || 'chartlab').trim();
+        return raw.replace(/[^a-z0-9_-]/gi, '').toLowerCase() || 'chartlab';
+    };
+
+    const syncIconFilenameHints = () => {
+        const fname = `${getCleanIconSlug()}.png`;
+        const b = document.getElementById('charterIconFileLabel');
+        const h = document.getElementById('charterIconExportHint');
+        if (b) b.textContent = fname;
+        if (h) h.textContent = fname;
+    };
+
+    const updateMediaStatusSummary = () => {
+        const parts = [];
+        if (stageVideoFile) parts.push(stageVideoFile.name);
+        if (backgroundFile) parts.push(backgroundFile.name);
+        else if (backgroundBlob) parts.push('background.png');
+        if (hasCustomCharterIcon) parts.push(`${getCleanIconSlug()}.png`);
+        const el = document.getElementById('assetMediaStatus');
+        if (el) el.textContent = parts.length ? parts.join(' + ') : 'Ninguno';
+    };
+
+    const loadVideoBackgroundFile = (file, silent = false) => {
+        if (!file) return;
+        if (stageVideoUrl) URL.revokeObjectURL(stageVideoUrl);
+        stageVideoFile = file;
+        stageVideoUrl = URL.createObjectURL(file);
+
+        if (stageVideoEl) {
+            stageVideoEl.src = stageVideoUrl;
+            stageVideoEl.load();
+            visualizer.stageVideoEl = stageVideoEl;
+        }
+        if (videoMiniPreview) {
+            videoMiniPreview.src = stageVideoUrl;
+            videoMiniPreview.classList.remove('hidden');
+            videoMiniPreview.onloadeddata = () => {
+                try { videoMiniPreview.currentTime = Math.min(2, (videoMiniPreview.duration || 0) * 0.15); } catch (_) {}
+            };
+        }
+        document.getElementById('videoEmptyHint')?.classList.add('hidden');
+        document.getElementById('btnRemoveVideoBg')?.classList.remove('hidden');
+        const mb = (file.size / (1024 * 1024)).toFixed(1);
+        const badge = document.getElementById('videoBgBadge');
+        if (badge) badge.textContent = `${mb} MB`;
+        updateMediaStatusSummary();
+        if (!silent) showToast(`Video de fondo cargado: ${file.name} (${mb} MB). Previsualizalo en Estudio 3D.`, 'success');
+    };
+
+    const clearVideoBackground = () => {
+        if (stageVideoEl) { stageVideoEl.pause(); stageVideoEl.removeAttribute('src'); stageVideoEl.load(); }
+        if (videoMiniPreview) { videoMiniPreview.pause(); videoMiniPreview.removeAttribute('src'); videoMiniPreview.classList.add('hidden'); }
+        if (stageVideoUrl) URL.revokeObjectURL(stageVideoUrl);
+        stageVideoFile = null;
+        stageVideoUrl = null;
+        visualizer.stageVideoEl = null;
+        document.getElementById('videoEmptyHint')?.classList.remove('hidden');
+        document.getElementById('btnRemoveVideoBg')?.classList.add('hidden');
+        const badge = document.getElementById('videoBgBadge');
+        if (badge) badge.textContent = 'Sin video';
+        updateMediaStatusSummary();
+    };
+
+    const loadImageBackgroundFromUrl = (url, label, fileObj = null, blobObj = null, silent = false) => {
+        if (backgroundUrl && backgroundUrl !== url) URL.revokeObjectURL(backgroundUrl);
+        backgroundUrl = url;
+        backgroundFile = fileObj;
+        backgroundBlob = blobObj;
+
+        const img = new Image();
+        img.onload = () => {
+            visualizer.stageBackgroundImg = img;
+            const prevImg = document.getElementById('imageBgPreviewImg');
+            if (prevImg) { prevImg.src = url; prevImg.classList.remove('hidden'); }
+            document.getElementById('imageBgEmptyHint')?.classList.add('hidden');
+            document.getElementById('btnRemoveImageBg')?.classList.remove('hidden');
+            const badge = document.getElementById('imageBgBadge');
+            if (badge) badge.textContent = label || 'background.png';
+            updateMediaStatusSummary();
+            if (!silent) showToast(`Imagen de fondo lista (${label}). Visible en Estudio 3D.`, 'success');
+        };
+        img.src = url;
+    };
+
+    const loadImageBackgroundFile = (file, silent = false) => {
+        if (!file) return;
+        loadImageBackgroundFromUrl(URL.createObjectURL(file), file.name, file, null, silent);
+    };
+
+    const generateBlurredBackgroundFromCover = () => {
+        if (!albumCanvas) return;
+        const off = document.createElement('canvas');
+        off.width = 1280;
+        off.height = 720;
+        const octx = off.getContext('2d');
+        octx.fillStyle = '#050811';
+        octx.fillRect(0, 0, off.width, off.height);
+
+        // Dibujar portada expandida en 16:9 con blur elegante estilo Clone Hero / YARG
+        octx.save();
+        try { octx.filter = 'blur(24px) saturate(1.18) brightness(0.65)'; } catch (_) {}
+        octx.drawImage(albumCanvas, -80, -340, 1440, 1400);
+        octx.restore();
+
+        const vig = octx.createRadialGradient(640, 360, 120, 640, 360, 760);
+        vig.addColorStop(0, 'rgba(5, 8, 17, 0.12)');
+        vig.addColorStop(1, 'rgba(3, 5, 11, 0.72)');
+        octx.fillStyle = vig;
+        octx.fillRect(0, 0, off.width, off.height);
+
+        off.toBlob((blob) => {
+            if (!blob) return;
+            loadImageBackgroundFromUrl(URL.createObjectURL(blob), 'background.png (Portada)', null, blob, false);
+        }, 'image/png');
+    };
+
+    const clearImageBackground = () => {
+        if (backgroundUrl) URL.revokeObjectURL(backgroundUrl);
+        backgroundFile = null;
+        backgroundBlob = null;
+        backgroundUrl = null;
+        visualizer.stageBackgroundImg = null;
+        const prevImg = document.getElementById('imageBgPreviewImg');
+        if (prevImg) { prevImg.removeAttribute('src'); prevImg.classList.add('hidden'); }
+        document.getElementById('imageBgEmptyHint')?.classList.remove('hidden');
+        document.getElementById('btnRemoveImageBg')?.classList.add('hidden');
+        const badge = document.getElementById('imageBgBadge');
+        if (badge) badge.textContent = 'Sin fondo';
+        updateMediaStatusSummary();
+    };
+
+    const loadCharterIconFile = (file, autoAdoptSlug = true, silent = false) => {
+        if (!file || !charterIconCanvas) return;
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+            charterIconFile = file;
+            hasCustomCharterIcon = true;
+            const ctx = charterIconCanvas.getContext('2d');
+            ctx.clearRect(0, 0, charterIconCanvas.width, charterIconCanvas.height);
+            const scale = Math.min(charterIconCanvas.width / img.width, charterIconCanvas.height / img.height);
+            const dw = img.width * scale;
+            const dh = img.height * scale;
+            ctx.drawImage(img, (charterIconCanvas.width - dw) / 2, (charterIconCanvas.height - dh) / 2, dw, dh);
+            charterIconCanvas.classList.add('has-icon');
+            document.getElementById('charterIconEmptyHint')?.classList.add('hidden');
+            document.getElementById('btnRemoveCharterIcon')?.classList.remove('hidden');
+
+            // Si el archivo tiene nombre personalizado (ej. liamadg.png), adoptarlo en song.ini -> icon = liamadg
+            if (autoAdoptSlug) {
+                const baseSlug = file.name.replace(/\.[^.]+$/, '').replace(/[^a-z0-9_-]/gi, '').toLowerCase();
+                const iconInput = document.getElementById('metaIcon');
+                if (iconInput && baseSlug && baseSlug !== 'icon' && baseSlug !== 'charter' && (!iconInput.value || iconInput.value === 'chartlab' || iconInput.value === '0')) {
+                    iconInput.value = baseSlug;
+                }
+            }
+            syncIconFilenameHints();
+            updateMediaStatusSummary();
+            URL.revokeObjectURL(url);
+            if (!silent) showToast(`Icono del charter cargado: se exportara como ${getCleanIconSlug()}.png`, 'success');
+        };
+        img.src = url;
+    };
+
+    const clearCharterIcon = () => {
+        charterIconFile = null;
+        hasCustomCharterIcon = false;
+        if (charterIconCanvas) {
+            charterIconCanvas.getContext('2d').clearRect(0, 0, charterIconCanvas.width, charterIconCanvas.height);
+            charterIconCanvas.classList.remove('has-icon');
+        }
+        document.getElementById('charterIconEmptyHint')?.classList.remove('hidden');
+        document.getElementById('btnRemoveCharterIcon')?.classList.add('hidden');
+        syncIconFilenameHints();
+        updateMediaStatusSummary();
+    };
+
+    // Eventos UI de Multimedia y Marca
+    document.getElementById('btnPickVideoBg')?.addEventListener('click', () => document.getElementById('videoBgInput')?.click());
+    document.getElementById('videoBgInput')?.addEventListener('change', (e) => { if (e.target.files[0]) loadVideoBackgroundFile(e.target.files[0]); e.target.value = ''; });
+    document.getElementById('btnRemoveVideoBg')?.addEventListener('click', () => { clearVideoBackground(); showToast('Video de fondo quitado.', 'info'); });
+
+    const nudgeVideoStartMs = (delta) => {
+        const el = document.getElementById('metaVideoStartTime');
+        if (!el) return;
+        el.value = String((parseInt(el.value || '0', 10) || 0) + delta);
+    };
+    document.getElementById('btnVidStartM500')?.addEventListener('click', () => nudgeVideoStartMs(-500));
+    document.getElementById('btnVidStartM50')?.addEventListener('click', () => nudgeVideoStartMs(-50));
+    document.getElementById('btnVidStartP50')?.addEventListener('click', () => nudgeVideoStartMs(50));
+    document.getElementById('btnVidStartP500')?.addEventListener('click', () => nudgeVideoStartMs(500));
+    document.getElementById('btnSnapVideoPlayhead')?.addEventListener('click', () => {
+        const ms = -Math.round(audioManager.getCurrentTimeSec() * 1000);
+        const el = document.getElementById('metaVideoStartTime');
+        if (el) el.value = String(ms);
+        showToast(`video_start_time fijado en ${ms} ms (el video arranca en el cabezal actual).`, 'success');
+    });
+
+    document.getElementById('btnPickImageBg')?.addEventListener('click', () => document.getElementById('imageBgInput')?.click());
+    document.getElementById('imageBgInput')?.addEventListener('change', (e) => { if (e.target.files[0]) loadImageBackgroundFile(e.target.files[0]); e.target.value = ''; });
+    document.getElementById('btnRemoveImageBg')?.addEventListener('click', () => { clearImageBackground(); showToast('Imagen de fondo quitada.', 'info'); });
+    document.getElementById('btnGenBgFromCover')?.addEventListener('click', generateBlurredBackgroundFromCover);
+
+    document.getElementById('stageMediaDimSlider')?.addEventListener('input', (e) => {
+        const pct = parseInt(e.target.value || '58', 10);
+        visualizer.stageMediaDim = pct / 100;
+        const lbl = document.getElementById('stageDimLabel');
+        if (lbl) lbl.textContent = `${pct}%`;
+    });
+    document.getElementById('chkShowStageMedia')?.addEventListener('change', (e) => {
+        visualizer.stageMediaEnabled = !!e.target.checked;
+        if (!e.target.checked && stageVideoEl) stageVideoEl.pause();
+    });
+
+    document.getElementById('btnPickCharterIcon')?.addEventListener('click', () => document.getElementById('charterIconInput')?.click());
+    document.getElementById('charterIconInput')?.addEventListener('change', (e) => { if (e.target.files[0]) loadCharterIconFile(e.target.files[0], true); e.target.value = ''; });
+    document.getElementById('btnRemoveCharterIcon')?.addEventListener('click', () => { clearCharterIcon(); showToast('Icono del charter quitado.', 'info'); });
+    document.getElementById('metaIcon')?.addEventListener('input', () => { syncIconFilenameHints(); updateMediaStatusSummary(); });
+    syncIconFilenameHints();
+
     // ==================== MATRIZ DE DIFICULTADES ====================
     const renderTierMatrix = () => {
         const container = document.getElementById('tierMatrixContainer');
@@ -361,8 +596,12 @@ document.addEventListener('DOMContentLoaded', () => {
         setVal('metaCharter', info.charter);
         setVal('metaAlbumTrack', info.albumTrack);
         setVal('metaPreviewStart', info.previewStart);
+        setVal('metaPreviewEnd', info.previewEnd);
+        setVal('metaVideoStartTime', info.videoStartTime);
         setVal('metaIcon', info.icon);
         setVal('metaLoadingPhrase', info.loadingPhrase);
+        if (info.videoLoop !== undefined && document.getElementById('metaVideoLoop')) document.getElementById('metaVideoLoop').checked = !!info.videoLoop;
+        syncIconFilenameHints();
         if (info.vocalGender && document.getElementById('metaVocalGender')) document.getElementById('metaVocalGender').value = info.vocalGender;
         if (info.delayMs !== undefined && !isNaN(parseInt(info.delayMs, 10))) setGlobalOffsetMs(info.delayMs);
         if (info.proDrums !== undefined && document.getElementById('metaProDrums')) document.getElementById('metaProDrums').checked = !!info.proDrums;
@@ -427,8 +666,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const chartFile = files.find(f => f.name.toLowerCase().endsWith('.chart'));
         const midiFile = files.find(f => /\.(mid|midi)$/i.test(f.name));
         const iniFile = files.find(f => f.name.toLowerCase().endsWith('.ini'));
-        const imageFile = files.find(f => /\.(png|jpg|jpeg)$/i.test(f.name) && (f.name.toLowerCase().includes('album') || !f.name.toLowerCase().includes('icon')))
-            || files.find(f => /\.(png|jpg|jpeg)$/i.test(f.name));
+        const videoFile = files.find(f => /\.(mp4|webm|ogv|mkv|mov|avi)$/i.test(f.name));
+        const allImages = files.filter(f => /\.(png|jpg|jpeg|webp)$/i.test(f.name));
         const audioFiles = files.filter(f => /\.(ogg|mp3|wav|flac|opus|m4a)$/i.test(f.name));
 
         let importedIniMeta = null;
@@ -436,6 +675,18 @@ document.addEventListener('DOMContentLoaded', () => {
             importedIniMeta = ChartImporter.parseSongIni(await iniFile.text());
             document.getElementById('assetIniStatus').textContent = iniFile.name;
         }
+
+        // Clasificar inteligentemente imagenes: fondo (background.*), icono (<icon>.png), portada (album.*/cover.*)
+        const expectedIconSlug = (importedIniMeta?.icon || '').toLowerCase().trim();
+        const bgImageFile = allImages.find(f => /^(background|bg)\./i.test(f.name) || f.name.toLowerCase().includes('background'));
+        const iconImageFile = allImages.find(f => {
+            if (f === bgImageFile) return false;
+            const stem = f.name.replace(/\.[^.]+$/, '').toLowerCase();
+            return (expectedIconSlug && expectedIconSlug !== '0' && stem === expectedIconSlug) ||
+                   stem === 'icon' || stem === 'charter' || stem.includes('icon');
+        });
+        const imageFile = allImages.find(f => f !== bgImageFile && f !== iconImageFile && /^(album|cover)\./i.test(f.name))
+            || allImages.find(f => f !== bgImageFile && f !== iconImageFile);
 
         if (chartFile || midiFile) {
             let parsedRawMidi = null;
@@ -514,6 +765,13 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (imageFile) drawImageToCover(URL.createObjectURL(imageFile), false, imageFile.name);
+        if (bgImageFile) loadImageBackgroundFile(bgImageFile, true);
+        if (iconImageFile) loadCharterIconFile(iconImageFile, !expectedIconSlug, true);
+        if (videoFile) loadVideoBackgroundFile(videoFile, true);
+        if (videoFile || bgImageFile || iconImageFile) {
+            const loadedM = [videoFile?.name, bgImageFile?.name, iconImageFile?.name].filter(Boolean).join(', ');
+            showToast(`Multimedia cargada automaticamente: ${loadedM}`, 'success');
+        }
         for (const af of audioFiles) {
             const slot = audioFiles.length === 1 && !af.name.toLowerCase().match(/guitar|bass|drum|vocal|key/)
                 ? 'song' : ChartImporter.guessAudioStemSlot(af.name);
@@ -2277,6 +2535,33 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (activeRoomId === 'room-studio') {
+            // Sincronizar video de fondo en tiempo real con el cabezal y video_start_time
+            if (stageVideoEl && stageVideoFile && visualizer.stageMediaEnabled && stageVideoEl.readyState >= 1) {
+                const vidStartSec = (parseInt(document.getElementById('metaVideoStartTime')?.value || '0', 10) || 0) / 1000;
+                const vidLoop = !!document.getElementById('metaVideoLoop')?.checked;
+                const vDur = stageVideoEl.duration || 0;
+                let targetV = curSec + vidStartSec;
+                if (vidLoop && vDur > 0 && targetV >= 0) targetV = targetV % vDur;
+
+                if (audioManager.isPlaying && targetV >= 0 && (vDur === 0 || targetV < vDur)) {
+                    stageVideoEl.playbackRate = audioManager.playbackRate || 1.0;
+                    if (stageVideoEl.paused) stageVideoEl.play().catch(() => {});
+                    if (Math.abs((stageVideoEl.currentTime || 0) - targetV) > 0.28) {
+                        try { stageVideoEl.currentTime = targetV; } catch (_) {}
+                    }
+                } else {
+                    if (!stageVideoEl.paused) stageVideoEl.pause();
+                    const clampedV = Math.max(0, vDur > 0 ? Math.min(vDur - 0.05, targetV) : Math.max(0, targetV));
+                    const nowTs = performance.now();
+                    if (Math.abs((stageVideoEl.currentTime || 0) - clampedV) > 0.08 && (nowTs - lastVideoSeekSyncTs) > 90) {
+                        lastVideoSeekSyncTs = nowTs;
+                        try { stageVideoEl.currentTime = clampedV; } catch (_) {}
+                    }
+                }
+            } else if (stageVideoEl && !stageVideoEl.paused) {
+                stageVideoEl.pause();
+            }
+
             const visSpeed = parseFloat(document.getElementById('highwaySpeedSelect')?.value || '1.8');
             const showTopVocals = document.getElementById('chkShowTopVocals')?.checked ?? true;
             const playable = getPlayableHighwayInstruments();
@@ -2312,20 +2597,23 @@ document.addEventListener('DOMContentLoaded', () => {
             const zoomSec = parseFloat(document.getElementById('waveformZoom')?.value || '8');
             const firstNoteSec = parsedMidi ? parsedMidi.tickToSeconds(parsedMidi.getFirstNoteTick()) : 0;
             visualizer.renderWaveformSync(audioManager.waveformPeaks, durSec, audioManager.beatTimesSec, curSec, audioManager.offsetMs, zoomSec, firstNoteSec);
-        } else if (activeRoomId === 'room-vocals') {
-            const vZoom = parseFloat(document.getElementById('vocalZoom')?.value || '10');
-            const scrollNorm = parseFloat(document.getElementById('vocalRibbonScroll')?.value || '0') / 100;
-            const chartSec = Math.max(0, curSec - (audioManager.offsetMs || 0) / 1000);
+        } else {
+            if (stageVideoEl && !stageVideoEl.paused) stageVideoEl.pause();
+            if (activeRoomId === 'room-vocals') {
+                const vZoom = parseFloat(document.getElementById('vocalZoom')?.value || '10');
+                const scrollNorm = parseFloat(document.getElementById('vocalRibbonScroll')?.value || '0') / 100;
+                const chartSec = Math.max(0, curSec - (audioManager.offsetMs || 0) / 1000);
 
-            // 1. Escenario Karaoke YARG en vivo
-            visualizer.renderLiveVocalStage(vocalNotes, vocalPhrases, parsedMidi, curSec, audioManager.offsetMs);
+                // 1. Escenario Karaoke YARG en vivo
+                visualizer.renderLiveVocalStage(vocalNotes, vocalPhrases, parsedMidi, curSec, audioManager.offsetMs);
 
-            // 2. Piano Roll arrastrable con forma de onda de fondo
-            visualizer.renderVocalRibbon(
-                vocalNotes, vocalPhrases, parsedMidi,
-                scrollNorm, durSec, chartSec, audioManager.isPlaying, vZoom,
-                audioManager.waveformPeaks, audioManager.offsetMs
-            );
+                // 2. Piano Roll arrastrable con forma de onda de fondo
+                visualizer.renderVocalRibbon(
+                    vocalNotes, vocalPhrases, parsedMidi,
+                    scrollNorm, durSec, chartSec, audioManager.isPlaying, vZoom,
+                    audioManager.waveformPeaks, audioManager.offsetMs
+                );
+            }
         }
 
         requestAnimationFrame(renderLoop);
@@ -2387,9 +2675,13 @@ document.addEventListener('DOMContentLoaded', () => {
         genre: document.getElementById('metaGenre')?.value || 'Rock',
         charter: document.getElementById('metaCharter')?.value || 'Chart-Lab',
         previewStart: document.getElementById('metaPreviewStart')?.value || '15000',
+        previewEnd: document.getElementById('metaPreviewEnd')?.value || '',
+        videoStartTime: document.getElementById('metaVideoStartTime')?.value || '0',
+        videoLoop: document.getElementById('metaVideoLoop')?.checked ?? false,
+        hasVideo: !!stageVideoFile,
         vocalGender: document.getElementById('metaVocalGender')?.value || 'female',
         delayMs: document.getElementById('audioOffsetMs')?.value || '0',
-        icon: document.getElementById('metaIcon')?.value || 'chartlab',
+        icon: getCleanIconSlug(),
         loadingPhrase: document.getElementById('metaLoadingPhrase')?.value || 'Generado con Chart-Lab',
         ...diffTiers,
         proDrums: document.getElementById('metaProDrums')?.checked ?? true,
@@ -2405,7 +2697,16 @@ document.addEventListener('DOMContentLoaded', () => {
         const chartStr = PackageExporter.buildChartString(parsedMidi, generatedCharts, lyricEvents, sections, meta);
         const midiBytes = MidiWriter.buildNotesMid(parsedMidi, generatedCharts, vocalNotes, vocalPhrases, sections, meta);
         const iniStr = PackageExporter.buildSongIniString(meta, audioManager.durationSec * 1000);
-        await PackageExporter.exportZipPackage(chartStr, midiBytes, iniStr, albumCanvas, audioManager.stems, meta, selectedExportFormat);
+        const mediaAssets = {
+            videoFile: stageVideoFile,
+            backgroundFile,
+            backgroundBlob,
+            charterIconFile,
+            charterIconCanvas,
+            hasCustomCharterIcon
+        };
+        if (stageVideoFile) showToast('Empaquetando carpeta completa con video... espera un momento.', 'info');
+        await PackageExporter.exportZipPackage(chartStr, midiBytes, iniStr, albumCanvas, audioManager.stems, meta, selectedExportFormat, mediaAssets);
         markRoomDone('room-export', true);
         showToast('Paquete ZIP descargado listo para la carpeta Songs/.', 'success');
     };

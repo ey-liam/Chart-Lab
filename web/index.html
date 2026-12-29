@@ -10,9 +10,13 @@
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-    <input type="file" id="universalFileInput" class="hidden" accept=".mid,.midi,.chart,.ini,.zip,audio/*,image/png,image/jpeg" multiple>
+    <input type="file" id="universalFileInput" class="hidden" accept=".mid,.midi,.chart,.ini,.zip,audio/*,video/*,.mp4,.webm,.ogv,.mkv,.mov,image/png,image/jpeg,image/webp" multiple>
     <input type="file" id="folderFileInput" class="hidden" webkitdirectory directory multiple>
-    <input type="file" id="albumArtInput" class="hidden" accept="image/png,image/jpeg">
+    <input type="file" id="albumArtInput" class="hidden" accept="image/png,image/jpeg,image/webp">
+    <input type="file" id="videoBgInput" class="hidden" accept="video/*,.mp4,.webm,.ogv,.mkv,.mov">
+    <input type="file" id="imageBgInput" class="hidden" accept="image/png,image/jpeg,image/webp">
+    <input type="file" id="charterIconInput" class="hidden" accept="image/png,image/jpeg,image/webp">
+    <video id="stageVideoPlayer" class="hidden" muted playsinline preload="auto"></video>
 
     <div class="app-shell">
         <!-- BARRA SUPERIOR -->
@@ -227,6 +231,7 @@
                                         <div class="asset-row"><span class="muted">Pistas de Audio</span><span class="mono" id="assetAudioStatus">0 archivos</span></div>
                                         <div class="asset-row"><span class="muted">Vocales / Letras</span><span class="mono" id="assetVocalsStatus">0 notas</span></div>
                                         <div class="asset-row"><span class="muted">Portada</span><span class="mono" id="assetCoverStatus">Generada</span></div>
+                                        <div class="asset-row"><span class="muted">Video / Fondo / Icono</span><span class="mono" id="assetMediaStatus">Ninguno</span></div>
                                     </div>
                                 </div>
 
@@ -269,6 +274,7 @@
 
                             <div class="row-inline">
                                 <label class="row-inline subtext" style="cursor:pointer;"><input type="checkbox" id="chkShowTopVocals" checked> Barra Vocal</label>
+                                <label class="row-inline subtext" style="cursor:pointer;" title="Mostrar video.mp4 o background.png detras de las autopistas 3D"><input type="checkbox" id="chkShowStageMedia" checked> Fondo / Video</label>
                                 <select class="select select-sm select-inline" id="highwaySpeedSelect">
                                     <option value="1.2">Hyperspeed</option>
                                     <option value="1.8" selected>Vel. 1.8s</option>
@@ -833,13 +839,96 @@
                                         </div>
                                         <div><label class="field-label">Genero</label><input type="text" class="input input-sm" id="metaGenre" value="Rock"></div>
                                         <div><label class="field-label">Charter Principal</label><input type="text" class="input input-sm" id="metaCharter" value="Chart-Lab"></div>
-                                        <div><label class="field-label">Preview Inicio (ms)</label><input type="number" class="input input-sm" id="metaPreviewStart" value="15000" step="1000"></div>
+                                        <div class="grid-2">
+                                            <div><label class="field-label">Preview Inicio (ms)</label><input type="number" class="input input-sm" id="metaPreviewStart" value="15000" step="1000"></div>
+                                            <div><label class="field-label">Preview Fin (ms)</label><input type="number" class="input input-sm" id="metaPreviewEnd" placeholder="Opcional" step="1000"></div>
+                                        </div>
                                         <div>
                                             <label class="field-label">Voz (vocal_gender)</label>
                                             <select class="select select-sm" id="metaVocalGender"><option value="female" selected>Femenina</option><option value="male">Masculina</option></select>
                                         </div>
-                                        <div><label class="field-label">Icono</label><input type="text" class="input input-sm" id="metaIcon" value="chartlab"></div>
+                                        <div><label class="field-label">Icono (nombre sin .png)</label><input type="text" class="input input-sm" id="metaIcon" value="chartlab"></div>
                                         <div><label class="field-label">Frase de Carga</label><input type="text" class="input input-sm" id="metaLoadingPhrase" value="Generado con Chart-Lab"></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- PANEL MULTIMEDIA Y MARCA: VIDEO, FONDO E ICONO DEL CHARTER -->
+                            <div class="panel">
+                                <div class="panel-header">
+                                    <span class="panel-title">Multimedia y Marca (Video, Fondo e Icono del Charter)</span>
+                                    <span class="subtext">Se empaquetan automaticamente en tu carpeta .ZIP y se previsualizan en el Estudio 3D</span>
+                                </div>
+
+                                <div class="media-assets-grid">
+                                    <!-- 1. VIDEO DE FONDO -->
+                                    <div class="media-card">
+                                        <div class="row-inline" style="justify-content:space-between;">
+                                            <span style="font-weight:700; font-size:12px;">Video de Fondo</span>
+                                            <span class="badge badge-violet mono" id="videoBgBadge">Sin video</span>
+                                        </div>
+                                        <div class="media-preview-box" id="videoPreviewBox">
+                                            <video id="videoMiniPreview" class="hidden" muted playsinline></video>
+                                            <span class="subtext" id="videoEmptyHint">video.mp4 / .webm</span>
+                                        </div>
+                                        <div class="row-inline">
+                                            <button type="button" class="btn btn-xs btn-primary" id="btnPickVideoBg" style="flex:1;">Subir Video</button>
+                                            <button type="button" class="btn btn-xs btn-danger hidden" id="btnRemoveVideoBg">Quitar</button>
+                                        </div>
+                                        <div>
+                                            <label class="field-label">Inicio del Video (video_start_time ms)</label>
+                                            <div class="video-offset-grid">
+                                                <button type="button" class="btn btn-xs" id="btnVidStartM500">-500</button>
+                                                <button type="button" class="btn btn-xs" id="btnVidStartM50">-50</button>
+                                                <input type="number" class="input input-sm mono" id="metaVideoStartTime" value="0" step="50" style="text-align:center; padding:3px 4px;">
+                                                <button type="button" class="btn btn-xs" id="btnVidStartP50">+50</button>
+                                                <button type="button" class="btn btn-xs" id="btnVidStartP500">+500</button>
+                                            </div>
+                                        </div>
+                                        <div class="row-inline" style="justify-content:space-between; font-size:11px;">
+                                            <label style="cursor:pointer;"><input type="checkbox" id="metaVideoLoop"> Bucle (video_loop)</label>
+                                            <button type="button" class="btn btn-xs" id="btnSnapVideoPlayhead" title="Fijar inicio del video en la posicion actual del cabezal">En Cabezal</button>
+                                        </div>
+                                    </div>
+
+                                    <!-- 2. IMAGEN DE FONDO -->
+                                    <div class="media-card">
+                                        <div class="row-inline" style="justify-content:space-between;">
+                                            <span style="font-weight:700; font-size:12px;">Imagen de Fondo</span>
+                                            <span class="badge badge-cyan mono" id="imageBgBadge">Sin fondo</span>
+                                        </div>
+                                        <div class="media-preview-box" id="imageBgPreviewBox">
+                                            <img id="imageBgPreviewImg" class="hidden" alt="background preview">
+                                            <span class="subtext" id="imageBgEmptyHint">background.png / .jpg</span>
+                                        </div>
+                                        <div class="row-inline">
+                                            <button type="button" class="btn btn-xs btn-primary" id="btnPickImageBg" style="flex:1;">Subir Fondo</button>
+                                            <button type="button" class="btn btn-xs btn-danger hidden" id="btnRemoveImageBg">Quitar</button>
+                                        </div>
+                                        <button type="button" class="btn btn-xs" id="btnGenBgFromCover" title="Genera automaticamente un background.png 1280x720 difuminado usando la portada del album">Generar Fondo desde Portada</button>
+                                        <div>
+                                            <div class="switch-row" style="font-size:11px;"><span>Oscurecer en Estudio 3D</span><span class="mono" id="stageDimLabel">58%</span></div>
+                                            <input type="range" id="stageMediaDimSlider" min="15" max="90" value="58" step="3" style="width:100%;">
+                                        </div>
+                                    </div>
+
+                                    <!-- 3. ICONO DEL CHARTER -->
+                                    <div class="media-card">
+                                        <div class="row-inline" style="justify-content:space-between;">
+                                            <span style="font-weight:700; font-size:12px;">Icono del Charter</span>
+                                            <span class="badge badge-green mono" id="charterIconFileLabel">chartlab.png</span>
+                                        </div>
+                                        <div class="media-preview-box icon-checker-box">
+                                            <canvas id="charterIconCanvas" width="128" height="128"></canvas>
+                                            <span class="subtext" id="charterIconEmptyHint">Sin imagen .png</span>
+                                        </div>
+                                        <div class="row-inline">
+                                            <button type="button" class="btn btn-xs btn-primary" id="btnPickCharterIcon" style="flex:1;">Subir Icono (.png)</button>
+                                            <button type="button" class="btn btn-xs btn-danger hidden" id="btnRemoveCharterIcon">Quitar</button>
+                                        </div>
+                                        <div class="subtext" style="font-size:10.5px; line-height:1.35;">
+                                            Se exporta como <code id="charterIconExportHint">chartlab.png</code> dentro de la carpeta (compatible con YARG y <code>Custom/Icons/</code> de Clone Hero).
+                                        </div>
                                     </div>
                                 </div>
                             </div>

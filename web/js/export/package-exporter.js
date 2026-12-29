@@ -120,8 +120,17 @@ class PackageExporter {
         lines.push(`song_length = ${Math.round(durationMs)}`);
         lines.push(`album_track = ${meta.albumTrack || 1}`);
         lines.push(`preview_start_time = ${meta.previewStart || 15000}`);
+        if (meta.previewEnd && parseInt(meta.previewEnd, 10) > parseInt(meta.previewStart || 0, 10)) {
+            lines.push(`preview_end_time = ${parseInt(meta.previewEnd, 10)}`);
+        }
         lines.push(`delay = ${meta.delayMs || 0}`);
-        lines.push(`icon = ${meta.icon || 'chartlab'}`);
+        lines.push(`icon = ${(meta.icon || 'chartlab').trim().toLowerCase()}`);
+        if (meta.hasVideo || (meta.videoStartTime !== undefined && meta.videoStartTime !== '' && parseInt(meta.videoStartTime, 10) !== 0)) {
+            lines.push(`video_start_time = ${parseInt(meta.videoStartTime || 0, 10)}`);
+        }
+        if (meta.videoLoop) {
+            lines.push(`video_loop = 1`);
+        }
         if (meta.vocalGender) lines.push(`vocal_gender = ${meta.vocalGender}`);
         if (meta.playlist) lines.push(`playlist = ${meta.playlist}`);
         if (meta.loadingPhrase) lines.push(`loading_phrase = ${meta.loadingPhrase}`);
@@ -165,7 +174,7 @@ class PackageExporter {
         return lines.join('\r\n');
     }
 
-    static async exportZipPackage(chartStr, midiBytes, iniStr, albumCanvas, stemsMap, meta, exportFormat = 'dual') {
+    static async exportZipPackage(chartStr, midiBytes, iniStr, albumCanvas, stemsMap, meta, exportFormat = 'dual', mediaAssets = {}) {
         if (typeof JSZip === 'undefined') {
             throw new Error('La libreria JSZip no esta disponible.');
         }
@@ -191,10 +200,39 @@ class PackageExporter {
             folder.file('album.png', base64Data, { base64: true });
         }
 
+        // Imagen de fondo (background.png / background.jpg)
+        if (mediaAssets && mediaAssets.backgroundFile) {
+            const rawExt = (mediaAssets.backgroundFile.name.split('.').pop() || 'png').toLowerCase();
+            const ext = (rawExt === 'jpg' || rawExt === 'jpeg') ? 'jpg' : 'png';
+            folder.file(`background.${ext}`, mediaAssets.backgroundFile, { compression: 'STORE' });
+        } else if (mediaAssets && mediaAssets.backgroundBlob) {
+            folder.file('background.png', mediaAssets.backgroundBlob, { compression: 'STORE' });
+        }
+
+        // Video de fondo (video.mp4 / video.webm / video.ogv) con STORE para empaquetado rapido sin bloquear RAM
+        if (mediaAssets && mediaAssets.videoFile) {
+            const ext = (mediaAssets.videoFile.name.split('.').pop() || 'mp4').toLowerCase();
+            folder.file(`video.${ext}`, mediaAssets.videoFile, { compression: 'STORE' });
+        }
+
+        // Icono del charter (<icon>.png, ej. liamadg.png o chartlab.png)
+        const iconSlug = ((meta.icon || 'chartlab').replace(/[^a-z0-9_-]/gi, '').toLowerCase()) || 'chartlab';
+        if (mediaAssets && mediaAssets.charterIconFile) {
+            if (mediaAssets.charterIconFile.type === 'image/png' || mediaAssets.charterIconFile.name.toLowerCase().endsWith('.png')) {
+                folder.file(`${iconSlug}.png`, mediaAssets.charterIconFile, { compression: 'STORE' });
+            } else if (mediaAssets.charterIconCanvas) {
+                const iconB64 = mediaAssets.charterIconCanvas.toDataURL('image/png').replace(/^data:image\/png;base64,/, '');
+                folder.file(`${iconSlug}.png`, iconB64, { base64: true });
+            }
+        } else if (mediaAssets && mediaAssets.hasCustomCharterIcon && mediaAssets.charterIconCanvas) {
+            const iconB64 = mediaAssets.charterIconCanvas.toDataURL('image/png').replace(/^data:image\/png;base64,/, '');
+            folder.file(`${iconSlug}.png`, iconB64, { base64: true });
+        }
+
         Object.entries(stemsMap || {}).forEach(([slotKey, stemObj]) => {
             if (stemObj && stemObj.file) {
                 const ext = stemObj.file.name.split('.').pop().toLowerCase() || 'ogg';
-                folder.file(`${slotKey}.${ext}`, stemObj.file);
+                folder.file(`${slotKey}.${ext}`, stemObj.file, { compression: 'STORE' });
             }
         });
 

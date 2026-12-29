@@ -27,6 +27,12 @@ class HighwayVisualizer {
         this.onWaveformOffsetDrag = null;
         this.onWaveformSeek = null;
 
+        // Multimedia de fondo en vivo detras de las autopistas 3D (video.mp4 / background.png)
+        this.stageVideoEl = null;
+        this.stageBackgroundImg = null;
+        this.stageMediaEnabled = true;
+        this.stageMediaDim = 0.58; // Oscurecimiento sobre el video/fondo para maxima legibilidad de gemas
+
         this._wfLastState = { zoomSec: 8, currentTimeSec: 0, offsetMs: 0, durationSec: 180 };
         this._vcLastState = { startSec: 0, winSec: 10, minP: 48, maxP: 84, padTop: 30, usableH: 150 };
 
@@ -238,13 +244,33 @@ class HighwayVisualizer {
 
         ctx.clearRect(0, 0, W, H);
 
-        // Fondo de escenario con iluminacion radial sutil
+        // Fondo de escenario: Video sincronizado > Imagen de fondo > Iluminacion radial de estudio
         const bg = ctx.createRadialGradient(W * 0.5, H * 0.25, 10, W * 0.5, H * 0.5, Math.max(W, H) * 0.72);
         bg.addColorStop(0, '#0f1a31');
         bg.addColorStop(0.55, '#070c17');
         bg.addColorStop(1, '#03050a');
         ctx.fillStyle = bg;
         ctx.fillRect(0, 0, W, H);
+
+        if (this.stageMediaEnabled) {
+            const drawCover = (src, sw, sh) => {
+                if (!sw || !sh) return;
+                const scale = Math.max(W / sw, H / sh);
+                const dw = sw * scale;
+                const dh = sh * scale;
+                const dx = (W - dw) / 2;
+                const dy = (H - dh) / 2;
+                ctx.drawImage(src, dx, dy, dw, dh);
+                ctx.fillStyle = `rgba(3, 6, 14, ${Math.max(0.15, Math.min(0.92, this.stageMediaDim))})`;
+                ctx.fillRect(0, 0, W, H);
+            };
+
+            if (this.stageVideoEl && this.stageVideoEl.readyState >= 2 && this.stageVideoEl.videoWidth > 0) {
+                drawCover(this.stageVideoEl, this.stageVideoEl.videoWidth, this.stageVideoEl.videoHeight);
+            } else if (this.stageBackgroundImg && this.stageBackgroundImg.complete && this.stageBackgroundImg.naturalWidth > 0) {
+                drawCover(this.stageBackgroundImg, this.stageBackgroundImg.naturalWidth, this.stageBackgroundImg.naturalHeight);
+            }
+        }
 
         const chartTimeSec = currentTimeSec - (offsetMs || 0) / 1000;
         const hasVocals = showTopVocals && Array.isArray(vocalNotes) && vocalNotes.length > 0 && parsedMidi;

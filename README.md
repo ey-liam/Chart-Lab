@@ -21,7 +21,8 @@ Estudio web y de linea de comandos para crear, importar, ajustar y validar chart
 * **Estudio Vocal Pro con Editor Visual de Frases:** Vista previa Karaoke en vivo estilo YARG / Rock Band con barrido progresivo, **tarjetas visuales por frase** con chips editables por silaba, Piano Roll arrastrable sobre la onda de audio, ajuste fino `-25ms/+25ms`, slides (`+`), whistle notes (`%`), vibrato, talkies (`#`/`^`), `.lrc` y Tap-Sync.
 * **Analizador Inteligente de Cancion (Auto-Mejoras):** Evalua la calidad jugable (`0-100`), dibuja un mapa visual de energia y estructura (`Intro / Verse / Chorus / Solo / Outro`), detecta el mejor `Preview Start` en el estribillo, verifica offset/BPM (`0.5x`/`2x`), ergonomia de trastes y 2 baquetas, cascada de dificultades, Star Power en picos de energia y limpieza vocal RBN, permitiendo aplicar mejoras individuales o todas en 1 clic (reversibles con `Ctrl+Z`).
 * **Historial Deshacer / Rehacer y Portapapeles:** Soporte completo de `Ctrl+Z`, `Ctrl+Y`, `Ctrl+C`, `Ctrl+V`, `Ctrl+D` y `Supr` (hasta 60 pasos) en notas 3D, vocales, frases, tempos y perfiles MIDI.
-* **Autocompletado de Datos y Exportacion Dual:** Lee etiquetas ID3v2/portadas de `.mp3`, incluye buscador de catalogo musical y exporta paquetes `.zip` en formato dual (`notes.chart` + `notes.mid` con `PART VOCALS` + `song.ini`).
+* **Multimedia, Video, Fondo e Icono del Charter:** Sube `video.mp4/.webm` (con ajuste de `video_start_time` y `video_loop`), `background.png/.jpg` (o genera un fondo difuminado automatico desde la portada) y el icono `.png` del charter (exportado como `<icon>.png`, por ejemplo `liamadg.png` o `chartlab.png`), con vista previa en vivo detras del escenario 3D.
+* **Autocompletado de Datos y Exportacion Dual:** Lee etiquetas ID3v2/portadas de `.mp3`, incluye buscador de catalogo musical y exporta paquetes `.zip` en formato dual (`notes.chart` + `notes.mid` con `PART VOCALS` + `song.ini` + portada, video, fondo e icono).
 
 ---
 
