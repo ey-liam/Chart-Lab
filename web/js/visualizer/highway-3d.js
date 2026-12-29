@@ -21,6 +21,9 @@ class HighwayVisualizer {
         this.selectedVocalIndex = -1;
         this.onVocalNoteClick = null;
         this.onVocalNoteDrag = null;
+        this.highwayHitBoxes = [];
+        this.selectedHighwayNote = null; // { instKey, diff, noteIndex }
+        this.onHighwayNoteClick = null;
         this.onWaveformOffsetDrag = null;
         this.onWaveformSeek = null;
 
@@ -32,8 +35,45 @@ class HighwayVisualizer {
         this.setupHiDPICanvas(this.vcCanvas);
         this.setupHiDPICanvas(this.vsCanvas);
 
+        this.bindHighwayInteraction();
         this.bindWaveformInteraction();
         this.bindVocalRollInteraction();
+    }
+
+    bindHighwayInteraction() {
+        if (!this.hwCanvas) return;
+        const hitTest = (mx, my) => {
+            for (let i = this.highwayHitBoxes.length - 1; i >= 0; i--) {
+                const b = this.highwayHitBoxes[i];
+                if (mx >= b.x - b.rx - 8 && mx <= b.x + b.rx + 8 && my >= b.y - b.ry - 8 && my <= b.y + b.ry + 8) {
+                    return b;
+                }
+            }
+            return null;
+        };
+
+        this.hwCanvas.addEventListener('mousemove', (e) => {
+            const rect = this.hwCanvas.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            const mx = (e.clientX - rect.left) * dpr;
+            const my = (e.clientY - rect.top) * dpr;
+            this.hwCanvas.style.cursor = hitTest(mx, my) ? 'pointer' : 'default';
+        });
+
+        this.hwCanvas.addEventListener('click', (e) => {
+            const rect = this.hwCanvas.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            const mx = (e.clientX - rect.left) * dpr;
+            const my = (e.clientY - rect.top) * dpr;
+            const hit = hitTest(mx, my);
+            if (hit) {
+                this.selectedHighwayNote = { instKey: hit.instKey, diff: hit.diff, noteIndex: hit.noteIndex };
+                if (this.onHighwayNoteClick) this.onHighwayNoteClick(this.selectedHighwayNote);
+            } else {
+                this.selectedHighwayNote = null;
+                if (this.onHighwayNoteClick) this.onHighwayNoteClick(null);
+            }
+        });
     }
 
     setupHiDPICanvas(canvas) {
@@ -209,6 +249,7 @@ class HighwayVisualizer {
         const chartTimeSec = currentTimeSec - (offsetMs || 0) / 1000;
         const hasVocals = showTopVocals && Array.isArray(vocalNotes) && vocalNotes.length > 0 && parsedMidi;
         const vocalHeaderH = hasVocals ? Math.round(H * 0.19) : 0;
+        this.highwayHitBoxes = [];
 
         // 1. Barra Vocal Superior estilo Rock Band / YARG (si hay vocales activas)
         if (hasVocals) {
@@ -437,17 +478,33 @@ class HighwayVisualizer {
             const boardWAtHead = widthAtY(headY);
             const depthScale = (headY - horizonY) / (strikeY - horizonY);
 
+            const isSelectedNote = !!(
+                this.selectedHighwayNote &&
+                this.selectedHighwayNote.instKey === item.instKey &&
+                this.selectedHighwayNote.diff === item.diff &&
+                this.selectedHighwayNote.noteIndex === i
+            );
+
             // Nota abierta o Bombo
             if ((!isDrums && n.fret === 7) || (isDrums && n.fret === 0)) {
                 const barColor = isDrums ? '#f59e0b' : '#c084fc';
                 const barH = Math.max(5, vh * 0.02 * (0.35 + 0.65 * depthScale));
+                this.highwayHitBoxes.push({
+                    instKey: item.instKey, diff: item.diff, noteIndex: i,
+                    x: centerX, y: headY, rx: boardWAtHead * 0.47, ry: Math.max(10, barH)
+                });
                 ctx.save();
-                ctx.shadowColor = barColor;
-                ctx.shadowBlur = 10;
+                ctx.shadowColor = isSelectedNote ? '#fde047' : barColor;
+                ctx.shadowBlur = isSelectedNote ? 18 : 10;
                 ctx.fillStyle = barColor;
                 ctx.fillRect(centerX - boardWAtHead * 0.47, headY - barH / 2, boardWAtHead * 0.94, barH);
                 ctx.fillStyle = 'rgba(255,255,255,0.55)';
                 ctx.fillRect(centerX - boardWAtHead * 0.45, headY - barH * 0.28, boardWAtHead * 0.90, barH * 0.26);
+                if (isSelectedNote) {
+                    ctx.strokeStyle = '#fde047';
+                    ctx.lineWidth = 2.5;
+                    ctx.strokeRect(centerX - boardWAtHead * 0.49, headY - barH * 0.8, boardWAtHead * 0.98, barH * 1.6);
+                }
                 ctx.restore();
                 continue;
             }
@@ -506,10 +563,22 @@ class HighwayVisualizer {
             if (n.timeSec >= chartTimeSec - 0.03) {
                 const rx = (boardWAtHead / visualLanes) * 0.35;
                 const ry = rx * 0.52;
+                this.highwayHitBoxes.push({
+                    instKey: item.instKey, diff: item.diff, noteIndex: i,
+                    x: xHead, y: headY, rx: Math.max(12, rx * 1.15), ry: Math.max(10, ry * 1.35)
+                });
 
                 ctx.save();
-                ctx.shadowColor = color;
-                ctx.shadowBlur = 7;
+                ctx.shadowColor = isSelectedNote ? '#fde047' : color;
+                ctx.shadowBlur = isSelectedNote ? 18 : 7;
+
+                if (isSelectedNote) {
+                    ctx.strokeStyle = '#fde047';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.ellipse(xHead, headY, rx * 1.32, ry * 1.4, 0, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
 
                 if (isDrums && n.cymbalFlag) {
                     // Platillo Pro Drums metalico
@@ -747,6 +816,29 @@ class HighwayVisualizer {
             ctx.arc(nowX, ny, 5.5, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
+
+            // Insignia en vivo del tono y tecnica vocal activa (esquina superior derecha)
+            const pName = MidiParser.pitchToNoteName(activeNote.pitch);
+            let techLabel = pName;
+            let badgeBg = 'rgba(14, 165, 233, 0.25)';
+            let badgeFg = '#7dd3fc';
+            if (activeNote.isWhistle) { techLabel = `${pName}  WHISTLE`; badgeBg = 'rgba(167, 139, 250, 0.32)'; badgeFg = '#f0abfc'; }
+            else if (activeNote.isSlide) { techLabel = `${pName}  SLIDE +`; badgeBg = 'rgba(34, 211, 238, 0.28)'; badgeFg = '#67e8f9'; }
+            else if (activeNote.isVibrato) { techLabel = `${pName}  VIBRATO`; badgeBg = 'rgba(56, 189, 248, 0.28)'; badgeFg = '#bae6fd'; }
+            else if (activeNote.isTalkie || activeNote.isLenientTalkie) { techLabel = `TALKIE`; badgeBg = 'rgba(245, 158, 11, 0.28)'; badgeFg = '#fde68a'; }
+
+            ctx.font = `700 ${Math.max(10, Math.round(H * 0.11))}px JetBrains Mono, monospace`;
+            const bw = ctx.measureText(techLabel).width + 14;
+            const bh = Math.max(16, Math.round(H * 0.19));
+            ctx.fillStyle = badgeBg;
+            ctx.beginPath();
+            if (ctx.roundRect) ctx.roundRect(W - bw - 8, 6, bw, bh, 5);
+            else ctx.rect(W - bw - 8, 6, bw, bh);
+            ctx.fill();
+            ctx.fillStyle = badgeFg;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(techLabel, W - bw / 2 - 8, 6 + bh / 2);
         }
 
         // Separador entre tubos y Karaoke
@@ -813,15 +905,36 @@ class HighwayVisualizer {
             const isSung = chartSec > seg.endSec;
 
             if (isNow) {
-                ctx.fillStyle = seg.isWhistle ? 'rgba(167, 139, 250, 0.32)' : 'rgba(56, 189, 248, 0.28)';
+                const dur = Math.max(0.05, seg.endSec - seg.startSec);
+                const prog = Math.max(0, Math.min(1, (chartSec - seg.startSec) / dur));
+
+                // Fondo sutil de la silaba activa
+                ctx.fillStyle = seg.isWhistle ? 'rgba(167, 139, 250, 0.22)' : 'rgba(56, 189, 248, 0.20)';
                 ctx.fillRect(curX - 2, yMain - fontSize * 0.62, sw + 2, fontSize * 1.24);
-                ctx.fillStyle = seg.isWhistle ? '#f0abfc' : '#ffffff';
+
+                // Capa base (por cantar)
+                ctx.fillStyle = '#e2e8f0';
+                ctx.fillText(seg.text, curX, yMain);
+
+                // Barrido progresivo Karaoke izquierda -> derecha con recorte preciso
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(curX - 2, yMain - fontSize * 0.8, (sw + 2) * prog, fontSize * 1.6);
+                ctx.clip();
+                ctx.fillStyle = seg.isWhistle ? '#f0abfc' : '#38bdf8';
+                ctx.fillText(seg.text, curX, yMain);
+                ctx.restore();
+
+                // Linea inferior de progreso Karaoke
+                ctx.fillStyle = seg.isWhistle ? '#e879f9' : '#38bdf8';
+                ctx.fillRect(curX, yMain + fontSize * 0.56, sw * prog, 2.5);
             } else if (isSung) {
                 ctx.fillStyle = '#38bdf8';
+                ctx.fillText(seg.text, curX, yMain);
             } else {
                 ctx.fillStyle = '#cbd5e1';
+                ctx.fillText(seg.text, curX, yMain);
             }
-            ctx.fillText(seg.text, curX, yMain);
             curX += sw;
         });
 

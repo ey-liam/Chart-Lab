@@ -6,6 +6,7 @@
 document.addEventListener('DOMContentLoaded', () => {
     const audioManager = new AudioManager();
     const visualizer = new HighwayVisualizer('highwayCanvas', 'waveformSyncCanvas', 'vocalPreviewCanvas', 'vocalStageCanvas');
+    const historyManager = new HistoryManager(60);
 
     let projectMode = 'empty'; // 'empty' | 'midi' | 'imported'
     let parsedMidi = null;
@@ -13,10 +14,13 @@ document.addEventListener('DOMContentLoaded', () => {
     let trackAnalysis = { suggestions: {}, details: {} };
     let trackAssignments = {};
     let generatedCharts = {};
+    let perInstrumentTunings = {}; // Ajuste especifico MIDI -> Notas por instrumento
+    let committedBaseTuning = CharterEngine.normalizeTuning();
     let vocalNotes = [];
     let vocalPhrases = [];
     let lyricEvents = [];
     let selectedVocalIdx = -1;
+    let selectedHwNote = null; // { instKey, diff, noteIndex }
     let sections = [{ tick: 0, name: 'Intro' }];
 
     let activeRoomId = 'room-project';
@@ -26,6 +30,109 @@ document.addEventListener('DOMContentLoaded', () => {
     let selectedExportFormat = 'dual';
     let tapSyncActive = false;
     let tapTempoTimestamps = [];
+    let vocalDragUndoCaptured = false;
+
+    // ==================== HISTORIAL UNDO / REDO (CTRL+Z / CTRL+Y) ====================
+    const captureProjectSnapshot = () => ({
+        projectMode,
+        trackAssignments: JSON.parse(JSON.stringify(trackAssignments || {})),
+        perInstrumentTunings: JSON.parse(JSON.stringify(perInstrumentTunings || {})),
+        baseTuning: JSON.parse(JSON.stringify(committedBaseTuning || CharterEngine.DEFAULT_TUNING)),
+        generatedCharts: JSON.parse(JSON.stringify(generatedCharts || {})),
+        vocalNotes: JSON.parse(JSON.stringify(vocalNotes || [])),
+        lyricsText: document.getElementById('lyricsTextInput')?.value || '',
+        sections: JSON.parse(JSON.stringify(sections || [])),
+        audioOffsetMs: audioManager.offsetMs || 0,
+        tempos: parsedMidi ? JSON.parse(JSON.stringify(parsedMidi.tempos || [])) : [],
+        timeSignatures: parsedMidi ? JSON.parse(JSON.stringify(parsedMidi.timeSignatures || [])) : []
+    });
+
+    const pushHistory = (label) => {
+        if (!parsedMidi) return;
+        historyManager.push(label, captureProjectSnapshot());
+    };
+
+    const restoreProjectSnapshot = (snap) => {
+        if (!snap) return;
+        trackAssignments = snap.trackAssignments || {};
+        perInstrumentTunings = snap.perInstrumentTunings || {};
+        generatedCharts = snap.generatedCharts || {};
+        vocalNotes = snap.vocalNotes || [];
+        sections = snap.sections || [{ tick: 0, name: 'Intro' }];
+
+        if (snap.baseTuning) {
+            committedBaseTuning = CharterEngine.normalizeTuning(snap.baseTuning);
+            applyTuningToUI(committedBaseTuning);
+        }
+        const lyrEl = document.getElementById('lyricsTextInput');
+        if (lyrEl) lyrEl.value = snap.lyricsText || '';
+
+        if (parsedMidi && snap.tempos && snap.tempos.length) {
+            parsedMidi.tempos = snap.tempos;
+            if (snap.timeSignatures && snap.timeSignatures.length) parsedMidi.timeSignatures = snap.timeSignatures;
+            MidiParser.attachTimeHelpers(parsedMidi);
+            audioManager.setMidiPlaybackData(parsedMidi, trackAssignments);
+            renderTempoMapTable();
+        }
+        if (typeof snap.audioOffsetMs === 'number') {
+            audioManager.offsetMs = snap.audioOffsetMs;
+            const offEl = document.getElementById('audioOffsetMs');
+            if (offEl) offEl.value = snap.audioOffsetMs;
+        }
+
+        selectedVocalIdx = -1;
+        visualizer.selectedVocalIndex = -1;
+        selectedHwNote = null;
+        visualizer.selectedHighwayNote = null;
+        updateHighwayNoteBar();
+
+        if (projectMode === 'midi') renderMidiRoutingTable();
+        else if (projectMode === 'imported') renderImportedChartTable();
+
+        updateActiveInstrumentSelectors();
+        updateDifficultyComparisonUI();
+        updateMetricsPanel();
+        rebuildVocalExports();
+        updateSelectedVocalInspector();
+        renderSectionsTable();
+        syncSuggestedTiersToMatrix();
+        updateTopbarSummary();
+    };
+
+    const updateHistoryButtonsUI = (info) => {
+        const uBtn = document.getElementById('btnUndo');
+        const rBtn = document.getElementById('btnRedo');
+        if (uBtn) {
+            uBtn.disabled = !info.undoCount;
+            uBtn.title = info.undoCount ? `Deshacer: ${info.undoLabel} (Ctrl+Z) [${info.undoCount}]` : 'Sin acciones para deshacer (Ctrl+Z)';
+        }
+        if (rBtn) {
+            rBtn.disabled = !info.redoCount;
+            rBtn.title = info.redoCount ? `Rehacer: ${info.redoLabel} (Ctrl+Y) [${info.redoCount}]` : 'Sin acciones para rehacer (Ctrl+Y)';
+        }
+    };
+    historyManager.onChange = updateHistoryButtonsUI;
+
+    const performUndo = () => {
+        if (!historyManager.canUndo()) return;
+        const res = historyManager.undo(captureProjectSnapshot());
+        if (res) {
+            restoreProjectSnapshot(res.state);
+            showToast(`Deshecho: ${res.label}`, 'info');
+        }
+    };
+
+    const performRedo = () => {
+        if (!historyManager.canRedo()) return;
+        const res = historyManager.redo(captureProjectSnapshot());
+        if (res) {
+            restoreProjectSnapshot(res.state);
+            showToast(`Rehecho: ${res.label}`, 'info');
+        }
+    };
+
+    document.getElementById('btnUndo')?.addEventListener('click', performUndo);
+    document.getElementById('btnRedo')?.addEventListener('click', performRedo);
 
     const TIER_DEFS = [
         { key: 'diffBand',       label: 'Banda Completa' },
@@ -345,10 +452,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 parsedMidi = base.parsedMidi;
                 loadedFileName = chartFile ? chartFile.name : midiFile.name;
                 generatedCharts = base.generatedCharts;
+                perInstrumentTunings = {};
                 vocalNotes = base.vocalNotes || [];
                 sections = base.sections && base.sections.length ? base.sections : LyricsAligner.autoGenerateSections(parsedMidi);
                 selectedVocalIdx = -1;
                 visualizer.selectedVocalIndex = -1;
+                selectedHwNote = null;
+                visualizer.selectedHighwayNote = null;
+                updateHighwayNoteBar();
+                historyManager.clear();
 
                 if (!parsedMidi.tracks || !parsedMidi.tracks.length) {
                     ChartImporter.hydrateChartTimestampsAndSynthTracks(parsedMidi, generatedCharts);
@@ -402,8 +514,13 @@ document.addEventListener('DOMContentLoaded', () => {
         hasCustomCover = false;
         parsedMidi = midiObj;
         loadedFileName = displayName;
+        perInstrumentTunings = {};
         selectedVocalIdx = -1;
         visualizer.selectedVocalIndex = -1;
+        selectedHwNote = null;
+        visualizer.selectedHighwayNote = null;
+        updateHighwayNoteBar();
+        historyManager.clear();
 
         showActiveProjectWorkspace();
         document.getElementById('assetMainSource').textContent = displayName;
@@ -425,7 +542,7 @@ document.addEventListener('DOMContentLoaded', () => {
         loadVocalNotesFromSelectedTrack(true);
         if (demoLyricsText) {
             document.getElementById('lyricsTextInput').value = demoLyricsText;
-            alignCurrentLyrics();
+            alignCurrentLyrics(false);
         } else if (parsedMidi.embeddedLyrics && parsedMidi.embeddedLyrics.length > 0) {
             document.getElementById('lyricsTextInput').value = parsedMidi.embeddedLyrics.map(l => l.text).join(' ');
             rebuildVocalExports();
@@ -471,6 +588,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Auto-Ajustar Todo
     document.getElementById('btnAutoPilot')?.addEventListener('click', () => {
         if (!parsedMidi) { loadDemoSong(true); return; }
+        pushHistory('Auto-Ajustar proyecto');
         if (audioManager.getPrimaryAudioBuffer()) {
             const onsetMs = audioManager.detectAudioOnsetMs();
             if (onsetMs !== null && onsetMs > 0) setGlobalOffsetMs(onsetMs);
@@ -675,21 +793,26 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const runGenerateLowerDiffs = () => {
         if (!parsedMidi || !Object.keys(generatedCharts).length) { showToast('Abre un proyecto primero.', 'warning'); return; }
-        const created = CharterEngine.generateMissingLowerDifficulties(parsedMidi, generatedCharts, false);
+        pushHistory('Regenerar dificultades H/M/E');
+        const created = CharterEngine.generateMissingLowerDifficulties(parsedMidi, generatedCharts, true, getTuningParams());
         ChartValidator.validateAndRepair(generatedCharts, parsedMidi.resolution);
         if (projectMode === 'imported') renderImportedChartTable();
         syncSuggestedTiersToMatrix();
+        updateDifficultyComparisonUI();
         updateMetricsPanel();
-        showToast(created > 0 ? `+${created} pistas de dificultad inferior creadas.` : 'Todas las dificultades ya estan completas.', created > 0 ? 'success' : 'info');
+        showToast(`Dificultades Hard, Medium y Easy regeneradas (${created} pistas) con cascada CSC.`, 'success');
     };
 
     const runPolishImported = () => {
         if (!parsedMidi || !Object.keys(generatedCharts).length) return;
-        const count = CharterEngine.polishImportedCharts(parsedMidi, generatedCharts, parseInt(document.getElementById('tuningStarPower')?.value || '16', 10));
+        pushHistory('Normalizar sustains y Star Power');
+        const gapMs = parseInt(document.getElementById('tuningSustainGapMs')?.value || '70', 10);
+        const count = CharterEngine.polishImportedCharts(parsedMidi, generatedCharts, parseInt(document.getElementById('tuningStarPower')?.value || '16', 10), gapMs);
         const audit = ChartValidator.validateAndRepair(generatedCharts, parsedMidi.resolution);
         document.getElementById('auditBadge').textContent = `Auditoria: ${audit.fixesApplied} corregidos`;
+        updateDifficultyComparisonUI();
         updateMetricsPanel();
-        showToast(`Sustains recortados a 70ms (${count}) y Star Power verificado.`, 'success');
+        showToast(`Sustains recortados a ${gapMs}ms (${count}) y Star Power verificado.`, 'success');
     };
 
     document.getElementById('btnGenMissingDiffs')?.addEventListener('click', runGenerateLowerDiffs);
@@ -699,6 +822,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.getElementById('btnAutoAssign')?.addEventListener('click', () => {
         if (!parsedMidi || projectMode !== 'midi') return;
+        pushHistory('Aplicar sugerencias MIDI');
         trackAnalysis = CharterEngine.analyzeAndSuggestTracks(parsedMidi);
         trackAssignments = { ...trackAnalysis.suggestions };
         renderMidiRoutingTable();
@@ -715,21 +839,102 @@ document.addEventListener('DOMContentLoaded', () => {
         updatePlayButtonLabels();
     });
 
-    // ==================== GENERACION DESDE MIDI ====================
+    // ==================== GENERACION DESDE MIDI + PERFIL POR INSTRUMENTO ====================
+    const getActiveTuningInstKey = () => {
+        const sel = document.getElementById('highwayInstSelect');
+        const playable = getPlayableHighwayInstruments();
+        return (sel && sel.value && generatedCharts[sel.value]) ? sel.value : (playable[0] || 'guitar');
+    };
+
+    const getTuningParams = () => ({
+        frets: document.getElementById('tuningFrets')?.value || '5',
+        maxChords: document.getElementById('tuningMaxChords')?.value || '2',
+        style: document.getElementById('tuningStyle')?.value || 'balanced',
+        hopoThreshold: document.getElementById('tuningHopoThreshold')?.value || '65',
+        minSustain: document.getElementById('tuningMinSustain')?.value || '0.5',
+        sustainGapMs: document.getElementById('tuningSustainGapMs')?.value || '70',
+        starPower: document.getElementById('tuningStarPower')?.value || '16',
+        drumPedal: document.getElementById('tuningDrumPedal')?.value || 'pro_single',
+        drumMaxHands: document.getElementById('tuningDrumMaxHands')?.value || '2',
+        openNotesMode: document.getElementById('tuningOpenNotesMode')?.value || 'bass_only',
+        density: document.getElementById('tuningDensity')?.value || '100',
+        quantizeGrid: document.getElementById('tuningQuantizeGrid')?.value || '16',
+        semitoneStep: document.getElementById('tuningSemitoneStep')?.value || '2',
+        fretBias: document.getElementById('tuningFretBias')?.value || '0',
+        trackOffsetSteps: document.getElementById('tuningTrackOffsetSteps')?.value || '0',
+        minVelocity: document.getElementById('tuningMinVelocity')?.value || '1',
+        minPitch: document.getElementById('tuningMinPitch')?.value || '0',
+        maxPitch: document.getElementById('tuningMaxPitch')?.value || '127',
+        avoidStretch: document.getElementById('tuningAvoidStretch')?.checked ?? true,
+        mergeRepeated: document.getElementById('tuningMergeRepeated')?.checked ?? false,
+        diffCurve: document.getElementById('tuningDiffCurve')?.value || 'standard',
+        easyNoChords: document.getElementById('tuningEasyNoChords')?.checked ?? true
+    });
+
+    const applyTuningToUI = (raw) => {
+        const t = CharterEngine.normalizeTuning(raw);
+        const valMap = {
+            tuningFrets: t.frets, tuningMaxChords: t.maxChords, tuningStyle: t.style,
+            tuningHopoThreshold: t.hopoThreshold, tuningMinSustain: t.minSustain,
+            tuningSustainGapMs: t.sustainGapMs, tuningStarPower: t.starPower,
+            tuningDrumPedal: t.drumPedal, tuningDrumMaxHands: t.drumMaxHands,
+            tuningOpenNotesMode: t.openNotesMode, tuningDensity: t.density,
+            tuningQuantizeGrid: t.quantizeGrid, tuningSemitoneStep: t.semitoneStep,
+            tuningFretBias: t.fretBias, tuningTrackOffsetSteps: t.trackOffsetSteps,
+            tuningMinVelocity: t.minVelocity, tuningMinPitch: t.minPitch,
+            tuningMaxPitch: t.maxPitch, tuningDiffCurve: t.diffCurve
+        };
+        Object.entries(valMap).forEach(([id, val]) => { const el = document.getElementById(id); if (el) el.value = String(val); });
+        const chkStretch = document.getElementById('tuningAvoidStretch');
+        if (chkStretch) chkStretch.checked = t.avoidStretch !== false;
+        const chkMerge = document.getElementById('tuningMergeRepeated');
+        if (chkMerge) chkMerge.checked = !!t.mergeRepeated;
+        const chkEasy = document.getElementById('tuningEasyNoChords');
+        if (chkEasy) chkEasy.checked = t.easyNoChords !== false;
+        const densLbl = document.getElementById('densityLabel');
+        if (densLbl) densLbl.textContent = `${t.density}%`;
+        const velLbl = document.getElementById('minVelocityLabel');
+        if (velLbl) velLbl.textContent = `${t.minVelocity}`;
+    };
+
+    const updateDifficultyComparisonUI = () => {
+        const instKey = getActiveTuningInstKey();
+        const badge = document.getElementById('inspActiveInstBadge');
+        if (badge) badge.textContent = (CharterEngine.INSTRUMENTS[instKey]?.label || instKey).split(' (')[0];
+
+        const diffsObj = generatedCharts[instKey] || {};
+        const bd = CharterEngine.computeDifficultyBreakdown(diffsObj);
+        document.querySelectorAll('#diffCompareGrid .diff-stat-card').forEach(card => {
+            const d = card.dataset.diff;
+            const st = bd[d] || { totalNotes: 0, avgNps: 0 };
+            card.classList.toggle('active', d === selectedHighwayDiff);
+            const nEl = card.querySelector('.ds-n');
+            const npsEl = card.querySelector('.ds-nps');
+            if (nEl) nEl.textContent = st.totalNotes;
+            if (npsEl) npsEl.textContent = `${st.avgNps} NPS`;
+        });
+    };
+
+    const setActiveHighwayDiff = (diff) => {
+        selectedHighwayDiff = diff;
+        document.querySelectorAll('#diffSegmented button').forEach(b => b.classList.toggle('active', b.dataset.diff === diff));
+        updateDifficultyComparisonUI();
+    };
+
+    document.querySelectorAll('#diffCompareGrid .diff-stat-card').forEach(card => {
+        card.addEventListener('click', () => setActiveHighwayDiff(card.dataset.diff));
+    });
+
     document.querySelectorAll('#presetPillBar .chip-btn').forEach(pill => {
         pill.addEventListener('click', () => {
             const preset = CharterEngine.PRESETS[pill.dataset.preset];
             if (!preset) return;
+            pushHistory(`Aplicar perfil ${pill.textContent}`);
             document.querySelectorAll('#presetPillBar .chip-btn').forEach(p => p.classList.remove('active'));
             pill.classList.add('active');
-            const map = {
-                tuningFrets: preset.frets, tuningMaxChords: preset.maxChords, tuningStyle: preset.style,
-                tuningHopoThreshold: preset.hopoThreshold, tuningMinSustain: preset.minSustain,
-                tuningStarPower: preset.starPower, tuningDrumPedal: preset.drumPedal,
-                tuningOpenNotesMode: preset.openNotesMode, tuningDensity: preset.density
-            };
-            Object.entries(map).forEach(([id, val]) => { const el = document.getElementById(id); if (el) el.value = val; });
-            document.getElementById('densityLabel').textContent = `${preset.density}%`;
+            applyTuningToUI(preset);
+            committedBaseTuning = getTuningParams();
+            perInstrumentTunings[getActiveTuningInstKey()] = { ...committedBaseTuning };
             if (projectMode === 'midi') rebuildMidiGeneratedCharts();
         });
     });
@@ -743,36 +948,224 @@ document.addEventListener('DOMContentLoaded', () => {
         return list.length ? list : ['Expert'];
     };
 
-    const getTuningParams = () => ({
-        frets: document.getElementById('tuningFrets')?.value || '5',
-        maxChords: document.getElementById('tuningMaxChords')?.value || '2',
-        style: document.getElementById('tuningStyle')?.value || 'balanced',
-        hopoThreshold: document.getElementById('tuningHopoThreshold')?.value || '65',
-        minSustain: document.getElementById('tuningMinSustain')?.value || '0.5',
-        starPower: document.getElementById('tuningStarPower')?.value || '16',
-        drumPedal: document.getElementById('tuningDrumPedal')?.value || 'pro_single',
-        openNotesMode: document.getElementById('tuningOpenNotesMode')?.value || 'bass_only',
-        density: document.getElementById('tuningDensity')?.value || '100'
-    });
-
     const rebuildMidiGeneratedCharts = () => {
         if (!parsedMidi || projectMode !== 'midi') return;
-        generatedCharts = CharterEngine.generateAllDifficulties(parsedMidi, trackAssignments, getTuningParams(), getEnabledDifficulties());
+        generatedCharts = CharterEngine.generateAllDifficulties(
+            parsedMidi, trackAssignments, getTuningParams(), getEnabledDifficulties(), perInstrumentTunings
+        );
         CharterEngine.shiftAndRefreshCharts(parsedMidi, generatedCharts, 0);
         const audit = ChartValidator.validateAndRepair(generatedCharts, parsedMidi.resolution);
         document.getElementById('auditBadge').textContent = audit.fixesApplied > 0 ? `Auditoria: ${audit.fixesApplied} corregidos` : 'Auditoria: 0 errores';
         updateActiveInstrumentSelectors();
+        updateDifficultyComparisonUI();
         updateMetricsPanel();
         if (document.getElementById('chkAutoSyncTiers')?.checked) syncSuggestedTiersToMatrix();
     };
 
-    document.getElementById('btnReRoll')?.addEventListener('click', () => { if (projectMode === 'midi') { rebuildMidiGeneratedCharts(); showToast('Chart recalculado.', 'success'); } });
-    ['tuningFrets', 'tuningMaxChords', 'tuningStyle', 'tuningHopoThreshold', 'tuningMinSustain', 'tuningStarPower', 'tuningDrumPedal', 'tuningOpenNotesMode', 'chkDiffExpert', 'chkDiffHard', 'chkDiffMedium', 'chkDiffEasy'].forEach(id => {
-        document.getElementById(id)?.addEventListener('change', () => { if (projectMode === 'midi') rebuildMidiGeneratedCharts(); });
+    const onPerInstrumentTuningChange = (label) => {
+        if (!parsedMidi) return;
+        const instKey = getActiveTuningInstKey();
+        pushHistory(label || `Ajustar MIDI (${instKey})`);
+        committedBaseTuning = getTuningParams();
+        perInstrumentTunings[instKey] = { ...committedBaseTuning };
+        if (projectMode === 'midi') {
+            rebuildMidiGeneratedCharts();
+        } else {
+            // En chart importado, permitir regenerar H/M/E al cambiar curva o Easy sin acordes
+            if (label === 'Cambiar curva de dificultad') {
+                CharterEngine.generateMissingLowerDifficulties(parsedMidi, generatedCharts, true, committedBaseTuning);
+                updateDifficultyComparisonUI();
+                updateMetricsPanel();
+            }
+        }
+    };
+
+    document.getElementById('btnApplyTuningAll')?.addEventListener('click', () => {
+        if (!parsedMidi || projectMode !== 'midi') return;
+        pushHistory('Aplicar perfil MIDI a todos los instrumentos');
+        committedBaseTuning = getTuningParams();
+        perInstrumentTunings = {};
+        getPlayableHighwayInstruments().forEach(k => { perInstrumentTunings[k] = { ...committedBaseTuning }; });
+        rebuildMidiGeneratedCharts();
+        showToast('Ajuste MIDI aplicado a todos los instrumentos.', 'success');
     });
+
+    document.getElementById('btnReRoll')?.addEventListener('click', () => {
+        if (projectMode === 'midi') {
+            pushHistory('Recalcular chart MIDI');
+            perInstrumentTunings[getActiveTuningInstKey()] = getTuningParams();
+            rebuildMidiGeneratedCharts();
+            showToast('Chart recalculado con tus ajustes MIDI.', 'success');
+        }
+    });
+
+    [
+        'tuningFrets', 'tuningMaxChords', 'tuningStyle', 'tuningHopoThreshold', 'tuningMinSustain',
+        'tuningSustainGapMs', 'tuningStarPower', 'tuningDrumPedal', 'tuningDrumMaxHands',
+        'tuningOpenNotesMode', 'tuningQuantizeGrid', 'tuningSemitoneStep', 'tuningFretBias',
+        'tuningTrackOffsetSteps', 'tuningMinPitch', 'tuningMaxPitch', 'tuningAvoidStretch',
+        'tuningMergeRepeated', 'chkDiffExpert', 'chkDiffHard', 'chkDiffMedium', 'chkDiffEasy'
+    ].forEach(id => {
+        document.getElementById(id)?.addEventListener('change', () => onPerInstrumentTuningChange('Ajustar conversion MIDI'));
+    });
+
+    ['tuningDiffCurve', 'tuningEasyNoChords'].forEach(id => {
+        document.getElementById(id)?.addEventListener('change', () => onPerInstrumentTuningChange('Cambiar curva de dificultad'));
+    });
+
     document.getElementById('tuningDensity')?.addEventListener('input', (e) => {
         document.getElementById('densityLabel').textContent = `${e.target.value}%`;
-        if (projectMode === 'midi') rebuildMidiGeneratedCharts();
+    });
+    document.getElementById('tuningDensity')?.addEventListener('change', () => onPerInstrumentTuningChange('Cambiar densidad de notas'));
+
+    document.getElementById('tuningMinVelocity')?.addEventListener('input', (e) => {
+        const lbl = document.getElementById('minVelocityLabel');
+        if (lbl) lbl.textContent = `${e.target.value}`;
+    });
+    document.getElementById('tuningMinVelocity')?.addEventListener('change', () => onPerInstrumentTuningChange('Filtrar velocidad MIDI'));
+
+    document.getElementById('highwayInstSelect')?.addEventListener('change', () => {
+        const instKey = getActiveTuningInstKey();
+        if (perInstrumentTunings[instKey]) applyTuningToUI(perInstrumentTunings[instKey]);
+        updateDifficultyComparisonUI();
+    });
+
+    // ==================== EDICION DIRECTA DE NOTAS EN LA AUTOPISTA 3D ====================
+    const getSelectedHwNoteRef = () => {
+        if (!selectedHwNote) return null;
+        const td = generatedCharts[selectedHwNote.instKey]?.[selectedHwNote.diff];
+        if (!td || !td.notes || !td.notes[selectedHwNote.noteIndex]) return null;
+        return { td, note: td.notes[selectedHwNote.noteIndex] };
+    };
+
+    const updateHighwayNoteBar = () => {
+        const bar = document.getElementById('highwayNoteBar');
+        const ref = getSelectedHwNoteRef();
+        if (!bar) return;
+        if (!ref) {
+            bar.classList.add('hidden');
+            return;
+        }
+        bar.classList.remove('hidden');
+        const { note } = ref;
+        const instLbl = (CharterEngine.INSTRUMENTS[selectedHwNote.instKey]?.label || selectedHwNote.instKey).split(' (')[0];
+        const fretNames = { 0: 'Verde (G)', 1: 'Rojo (R)', 2: 'Amarillo (Y)', 3: 'Azul (B)', 4: 'Naranja (O)', 7: 'Abierta' };
+        const sum = document.getElementById('selectedHwNoteSummary');
+        if (sum) sum.textContent = `${instLbl} | ${selectedHwNote.diff} | ${note.timeSec.toFixed(2)}s | ${fretNames[note.fret] || `Traste ${note.fret}`}`;
+
+        bar.querySelectorAll('.fret-btn').forEach(btn => {
+            btn.classList.toggle('active', parseInt(btn.dataset.fret, 10) === note.fret);
+        });
+        document.getElementById('btnHwToggleHopo')?.classList.toggle('is-active', !!note.isHopo);
+        document.getElementById('btnHwToggleTap')?.classList.toggle('is-active', !!note.isTap);
+    };
+
+    visualizer.onHighwayNoteClick = (hit) => {
+        selectedHwNote = hit;
+        updateHighwayNoteBar();
+    };
+
+    const setSelectedHwNoteFret = (newFret) => {
+        const ref = getSelectedHwNoteRef();
+        if (!ref) return;
+        pushHistory('Cambiar traste de nota 3D');
+        ref.note.fret = newFret;
+        ref.note.rawChartFret = newFret;
+        updateHighwayNoteBar();
+        updateDifficultyComparisonUI();
+    };
+
+    document.querySelectorAll('#highwayNoteBar .fret-btn').forEach(btn => {
+        btn.addEventListener('click', () => setSelectedHwNoteFret(parseInt(btn.dataset.fret, 10)));
+    });
+    document.getElementById('btnHwToggleHopo')?.addEventListener('click', () => {
+        const ref = getSelectedHwNoteRef();
+        if (!ref) return;
+        pushHistory('Alternar HOPO');
+        ref.note.isHopo = !ref.note.isHopo;
+        if (ref.note.isHopo) ref.note.isTap = false;
+        updateHighwayNoteBar();
+    });
+    document.getElementById('btnHwToggleTap')?.addEventListener('click', () => {
+        const ref = getSelectedHwNoteRef();
+        if (!ref) return;
+        pushHistory('Alternar Tap');
+        ref.note.isTap = !ref.note.isTap;
+        if (ref.note.isTap) ref.note.isHopo = false;
+        updateHighwayNoteBar();
+    });
+    const adjustHwNoteSustain = (deltaSteps) => {
+        const ref = getSelectedHwNoteRef();
+        if (!ref || !parsedMidi) return;
+        pushHistory('Ajustar sustain de nota 3D');
+        const stepTicks = Math.round((parsedMidi.resolution || 480) / 4);
+        ref.note.sustainTicks = Math.max(0, (ref.note.sustainTicks || 0) + deltaSteps * stepTicks);
+        ref.note.sustainSec = ref.note.sustainTicks > 0
+            ? Math.max(0, parsedMidi.tickToSeconds(ref.note.tick + ref.note.sustainTicks) - ref.note.timeSec)
+            : 0;
+        updateHighwayNoteBar();
+    };
+    document.getElementById('btnHwSustainMinus')?.addEventListener('click', () => adjustHwNoteSustain(-1));
+    document.getElementById('btnHwSustainPlus')?.addEventListener('click', () => adjustHwNoteSustain(1));
+
+    const copySelectedHwNote = () => {
+        const ref = getSelectedHwNoteRef();
+        if (!ref) return false;
+        historyManager.setClipboard('chartNote', { instKey: selectedHwNote.instKey, diff: selectedHwNote.diff, note: ref.note });
+        showToast('Nota 3D copiada (Ctrl+V para pegar en el cabezal).', 'info');
+        return true;
+    };
+    const pasteHwNoteAtPlayhead = () => {
+        const clip = historyManager.getClipboard();
+        if (!clip || clip.kind !== 'chartNote' || !parsedMidi) return false;
+        const targetInst = selectedHwNote?.instKey || getActiveTuningInstKey();
+        const targetDiff = selectedHwNote?.diff || selectedHighwayDiff;
+        const td = generatedCharts[targetInst]?.[targetDiff];
+        if (!td) return false;
+        pushHistory('Pegar nota 3D');
+        const res = parsedMidi.resolution || 480;
+        const grid = Math.max(15, Math.round(res / 4));
+        const chartSec = Math.max(0, audioManager.getCurrentTimeSec() - (audioManager.offsetMs || 0) / 1000);
+        const tick = Math.max(0, Math.round(parsedMidi.secondsToTick(chartSec) / grid) * grid);
+        const timeSec = parsedMidi.tickToSeconds(tick);
+        const cloned = {
+            ...clip.data.note,
+            tick,
+            timeSec,
+            sustainSec: clip.data.note.sustainTicks > 0
+                ? Math.max(0, parsedMidi.tickToSeconds(tick + clip.data.note.sustainTicks) - timeSec)
+                : 0
+        };
+        td.notes.push(cloned);
+        td.notes.sort((a, b) => a.tick - b.tick || a.fret - b.fret);
+        const newIdx = td.notes.indexOf(cloned);
+        selectedHwNote = { instKey: targetInst, diff: targetDiff, noteIndex: newIdx };
+        visualizer.selectedHighwayNote = selectedHwNote;
+        updateHighwayNoteBar();
+        updateDifficultyComparisonUI();
+        showToast('Nota 3D pegada en el cabezal.', 'success');
+        return true;
+    };
+    const deleteSelectedHwNote = () => {
+        const ref = getSelectedHwNoteRef();
+        if (!ref) return false;
+        pushHistory('Borrar nota 3D');
+        ref.td.notes.splice(selectedHwNote.noteIndex, 1);
+        selectedHwNote = null;
+        visualizer.selectedHighwayNote = null;
+        updateHighwayNoteBar();
+        updateDifficultyComparisonUI();
+        updateMetricsPanel();
+        showToast('Nota 3D eliminada (Ctrl+Z para deshacer).', 'info');
+        return true;
+    };
+    document.getElementById('btnHwCopyNote')?.addEventListener('click', copySelectedHwNote);
+    document.getElementById('btnHwPasteNote')?.addEventListener('click', pasteHwNoteAtPlayhead);
+    document.getElementById('btnHwDeleteNote')?.addEventListener('click', deleteSelectedHwNote);
+    document.getElementById('btnHwCloseBar')?.addEventListener('click', () => {
+        selectedHwNote = null;
+        visualizer.selectedHighwayNote = null;
+        updateHighwayNoteBar();
     });
 
     const updateActiveInstrumentSelectors = () => {
@@ -792,6 +1185,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         selectedMultiInsts = playable.slice(0, 4);
         renderMultiTrackPills();
+        updateDifficultyComparisonUI();
     };
 
     const updateMetricsPanel = () => {
@@ -809,11 +1203,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btnApplySuggestedDiff')?.addEventListener('click', () => { syncSuggestedTiersToMatrix(); showToast('Dificultades 0-6 actualizadas.', 'success'); });
 
     document.querySelectorAll('#diffSegmented button').forEach(btn => {
-        btn.addEventListener('click', () => {
-            document.querySelectorAll('#diffSegmented button').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            selectedHighwayDiff = btn.dataset.diff;
-        });
+        btn.addEventListener('click', () => setActiveHighwayDiff(btn.dataset.diff));
     });
 
     // ==================== INICIO, TEMPOS Y AUDIO ====================
@@ -840,29 +1230,32 @@ document.addEventListener('DOMContentLoaded', () => {
     visualizer.onWaveformSeek = (sec) => audioManager.seek(sec);
 
     document.getElementById('audioOffsetMs')?.addEventListener('input', (e) => { audioManager.offsetMs = parseInt(e.target.value || '0', 10); });
-    const nudgeOffset = (d) => setGlobalOffsetMs((audioManager.offsetMs || 0) + d);
+    const nudgeOffset = (d) => { pushHistory(`Ajustar offset (${d > 0 ? '+' : ''}${d}ms)`); setGlobalOffsetMs((audioManager.offsetMs || 0) + d); };
     document.getElementById('btnOffsetM100')?.addEventListener('click', () => nudgeOffset(-100));
     document.getElementById('btnOffsetM25')?.addEventListener('click', () => nudgeOffset(-25));
     document.getElementById('btnOffsetM5')?.addEventListener('click', () => nudgeOffset(-5));
     document.getElementById('btnOffsetP5')?.addEventListener('click', () => nudgeOffset(5));
     document.getElementById('btnOffsetP25')?.addEventListener('click', () => nudgeOffset(25));
     document.getElementById('btnOffsetP100')?.addEventListener('click', () => nudgeOffset(100));
-    document.getElementById('btnOffsetZero')?.addEventListener('click', () => setGlobalOffsetMs(0));
+    document.getElementById('btnOffsetZero')?.addEventListener('click', () => { pushHistory('Restablecer offset a 0ms'); setGlobalOffsetMs(0); });
 
     document.getElementById('btnDetectAudioOnset')?.addEventListener('click', () => {
         const onset = audioManager.detectAudioOnsetMs();
         if (onset === null) { showToast('Sube un audio en Audio / Stems primero.', 'warning'); return; }
+        pushHistory('Detectar silencio inicial');
         setGlobalOffsetMs(onset);
         showToast(`Offset calibrado: ${onset} ms.`, 'success');
     });
     document.getElementById('btnSnapOffsetPlayhead')?.addEventListener('click', () => {
         const ms = Math.round(audioManager.getCurrentTimeSec() * 1000);
+        pushHistory('Fijar inicio en cabezal');
         setGlobalOffsetMs(ms);
         showToast(`Inicio fijado en ${ms} ms.`, 'success');
     });
 
     const shiftChartStart = (deltaTicks, label) => {
         if (!parsedMidi) return;
+        pushHistory(`Mover inicio (${label})`);
         const actual = parsedMidi.shiftAllTicks(deltaTicks);
         if (actual !== 0) {
             if (projectMode === 'imported') CharterEngine.shiftAndRefreshCharts(parsedMidi, generatedCharts, actual);
@@ -899,11 +1292,18 @@ document.addEventListener('DOMContentLoaded', () => {
         tbody.querySelectorAll('.tempo-bpm-input').forEach(inp => {
             inp.addEventListener('change', () => {
                 const val = parseFloat(inp.value);
-                if (!isNaN(val) && val >= 25 && val <= 360) { parsedMidi.tempos[parseInt(inp.dataset.idx, 10)].bpm = val; refreshAfterTimelineChange(); }
+                if (!isNaN(val) && val >= 25 && val <= 360) {
+                    pushHistory('Editar BPM');
+                    parsedMidi.tempos[parseInt(inp.dataset.idx, 10)].bpm = val;
+                    refreshAfterTimelineChange();
+                }
             });
         });
         tbody.querySelectorAll('.btn-del-tempo').forEach(btn => {
-            btn.addEventListener('click', () => { const i = parseInt(btn.dataset.idx, 10); if (i > 0) { parsedMidi.tempos.splice(i, 1); refreshAfterTimelineChange(); } });
+            btn.addEventListener('click', () => {
+                const i = parseInt(btn.dataset.idx, 10);
+                if (i > 0) { pushHistory('Borrar marcador de tempo'); parsedMidi.tempos.splice(i, 1); refreshAfterTimelineChange(); }
+            });
         });
     };
 
@@ -1036,9 +1436,236 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('vocalStatsCounter').textContent = `Notas: ${vocalNotes.length - slideCount} | Slides: ${slideCount} | Whistles: ${whistleCount}`;
         document.getElementById('lyricCountLabel').textContent = lyricEvents.length;
         updateSyllableCounter();
+        renderVisualPhraseCards();
         renderLyricsEventsTable();
         updateTopbarSummary();
         if (vocalNotes.length > 0) markRoomDone('room-vocals', true);
+    };
+
+    // ==================== EDITOR VISUAL INTUITIVO DE LETRAS POR FRASES ====================
+    document.querySelectorAll('#lyricsViewModeSeg button').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const mode = btn.dataset.lmode;
+            document.querySelectorAll('#lyricsViewModeSeg button').forEach(b => b.classList.toggle('active', b.dataset.lmode === mode));
+            document.getElementById('vocalPhraseCardsWrap')?.classList.toggle('hidden', mode !== 'visual');
+            document.getElementById('vocalRawTextWrap')?.classList.toggle('hidden', mode !== 'raw');
+        });
+    });
+
+    const formatPhraseReadableText = (notesInPhrase) => {
+        return notesInPhrase
+            .filter(n => !n.isSlide)
+            .map(n => {
+                const raw = LyricsAligner.formatSyllableToken(n);
+                const endsH = raw.endsWith('-') || raw.includes('-#') || raw.includes('-^');
+                const disp = raw.replace(/[#\^%]/g, '').replace(/-$/, '').replace(/=$/, '-');
+                return endsH ? disp : `${disp} `;
+            }).join('').trim();
+    };
+
+    const syncTextareaFromVocalNotes = () => {
+        const area = document.getElementById('lyricsTextInput');
+        if (!area || !vocalNotes.length) return;
+        const groups = new Map();
+        vocalNotes.forEach(n => {
+            if (!groups.has(n.phraseIdx)) groups.set(n.phraseIdx, []);
+            groups.get(n.phraseIdx).push(n);
+        });
+        const lines = Array.from(groups.keys()).sort((a, b) => a - b).map(k => {
+            return groups.get(k).filter(n => !n.isSlide).map(n => LyricsAligner.formatSyllableToken(n)).join(' ');
+        });
+        area.value = lines.join('\n');
+    };
+
+    const updateSinglePhraseFromText = (phraseIdx, rawLineText) => {
+        if (!parsedMidi || !vocalNotes.length) return;
+        const phraseIndices = [];
+        vocalNotes.forEach((n, idx) => { if (n.phraseIdx === phraseIdx) phraseIndices.push(idx); });
+        if (!phraseIndices.length) return;
+
+        pushHistory(`Editar Frase ${phraseIdx + 1}`);
+        const mode = document.getElementById('lyricsModeSelect')?.value || 'syllables';
+        const tokens = (LyricsAligner.tokenizeTextToLines(rawLineText, mode)[0]) || [];
+        const res = parsedMidi.resolution || 480;
+        const gapTicks = Math.max(8, Math.round(res / 16));
+
+        const subNotes = phraseIndices.map(i => ({ ...vocalNotes[i] }));
+        const nonSlides = () => subNotes.filter(n => !n.isSlide);
+
+        // Si hay mas silabas que notas en esta frase, subdividir las notas mas largas dentro de esta frase
+        let safety = 0;
+        while (nonSlides().length < tokens.length && safety < 16) {
+            safety++;
+            let longestIdx = -1, maxD = 0;
+            for (let i = 0; i < subNotes.length; i++) {
+                if (subNotes[i].durationTicks > maxD) { maxD = subNotes[i].durationTicks; longestIdx = i; }
+            }
+            if (longestIdx < 0 || maxD < Math.round(res / 6)) break;
+            const t = subNotes[longestIdx];
+            const half = Math.max(Math.round(res / 16), Math.floor((t.durationTicks - gapTicks) / 2));
+            const s2 = t.tick + half + gapTicks;
+            const d2 = Math.max(Math.round(res / 16), (t.tick + t.durationTicks) - s2);
+            t.durationTicks = half;
+            subNotes.splice(longestIdx + 1, 0, { ...t, id: LyricsAligner.makeId(), tick: s2, durationTicks: d2, isSlide: false, syllable: '' });
+        }
+
+        // Si sobran notas en esta frase, marcar los melismas extra como slide (+)
+        const avail = nonSlides();
+        const extra = avail.length - tokens.length;
+        if (extra > 0 && tokens.length > 0) {
+            const cands = [];
+            for (let i = 1; i < subNotes.length; i++) {
+                if (subNotes[i].isSlide) continue;
+                const g = Math.max(0, subNotes[i].tick - (subNotes[i - 1].tick + subNotes[i - 1].durationTicks));
+                cands.push({ idx: i, g });
+            }
+            cands.sort((a, b) => a.g - b.g);
+            cands.slice(0, extra).forEach(c => { subNotes[c.idx].isSlide = true; subNotes[c.idx].syllable = '+'; });
+        }
+
+        let cur = 0;
+        subNotes.forEach(n => {
+            n.phraseIdx = phraseIdx;
+            if (n.isSlide) { n.syllable = '+'; return; }
+            if (cur < tokens.length) {
+                LyricsAligner.applyRawTokenToNote(n, tokens[cur++]);
+                n.phraseIdx = phraseIdx;
+            } else {
+                n.isSlide = true;
+                n.syllable = '+';
+            }
+        });
+
+        // Reemplazar solo esa frase en vocalNotes
+        const before = vocalNotes.slice(0, phraseIndices[0]);
+        const after = vocalNotes.slice(phraseIndices[phraseIndices.length - 1] + 1);
+        vocalNotes = [...before, ...subNotes, ...after];
+        syncTextareaFromVocalNotes();
+        rebuildVocalExports();
+        updateSelectedVocalInspector();
+        showToast(`Frase ${phraseIdx + 1} actualizada (${tokens.length} silabas).`, 'success');
+    };
+
+    const renderVisualPhraseCards = () => {
+        const wrap = document.getElementById('vocalPhraseCardsWrap');
+        if (!wrap) return;
+        wrap.innerHTML = '';
+
+        if (!vocalNotes.length || !parsedMidi) {
+            wrap.innerHTML = '<div class="muted" style="text-align:center; padding:18px; font-size:12px;">Carga un MIDI o la cancion Demo para editar cada frase con pastillas visuales aqui.</div>';
+            return;
+        }
+
+        const groups = new Map();
+        vocalNotes.forEach((vn, idx) => {
+            if (!groups.has(vn.phraseIdx)) groups.set(vn.phraseIdx, []);
+            groups.get(vn.phraseIdx).push({ vn, idx });
+        });
+
+        const selectedPhraseIdx = (selectedVocalIdx >= 0 && vocalNotes[selectedVocalIdx]) ? vocalNotes[selectedVocalIdx].phraseIdx : -1;
+
+        Array.from(groups.keys()).sort((a, b) => a - b).forEach((pIdx, displayNum) => {
+            const entries = groups.get(pIdx);
+            const firstSec = parsedMidi.tickToSeconds(entries[0].vn.tick);
+            const mainNotes = entries.filter(e => !e.vn.isSlide);
+            const hasWhistle = entries.some(e => e.vn.isWhistle);
+            const readable = formatPhraseReadableText(entries.map(e => e.vn));
+
+            const card = document.createElement('div');
+            card.className = `phrase-card ${pIdx === selectedPhraseIdx ? 'active-phrase' : ''}`;
+
+            const head = document.createElement('div');
+            head.className = 'phrase-card-head';
+            head.innerHTML = `
+                <div class="row-inline" style="gap:5px;">
+                    <span class="badge badge-cyan">F${displayNum + 1}</span>
+                    <span class="mono subtext">${formatTime(firstSec)}</span>
+                    <span class="subtext">${mainNotes.length} sil.</span>
+                    ${hasWhistle ? '<span class="badge badge-violet">Whistle</span>' : ''}
+                </div>
+                <div class="row-inline" style="gap:3px;">
+                    <button type="button" class="btn btn-xs btn-ph-play" title="Escuchar esta frase">Oir</button>
+                    <button type="button" class="btn btn-xs btn-ph-back" title="Adelantar frase 25ms">-25</button>
+                    <button type="button" class="btn btn-xs btn-ph-fwd" title="Atrasar frase 25ms">+25</button>
+                    <button type="button" class="btn btn-xs btn-ph-copy" title="Copiar frase completa">Copiar</button>
+                </div>`;
+
+            head.querySelector('.btn-ph-play').addEventListener('click', () => {
+                selectVocalNote(entries[0].idx, false);
+                const val = document.getElementById('vocalTrackSelect')?.value;
+                const trkId = val === 'imported_vocals' ? null : parseInt(val || '0', 10);
+                audioManager.seek(Math.max(0, firstSec - 0.15));
+                audioManager.play(trkId);
+                updatePlayButtonLabels();
+            });
+            head.querySelector('.btn-ph-back').addEventListener('click', () => {
+                selectVocalNote(entries[0].idx, false);
+                pushHistory(`Adelantar Frase ${displayNum + 1}`);
+                const bpm = parsedMidi.tempos[0]?.bpm || 120;
+                const dt = Math.round((-25 / 1000) * (bpm / 60) * (parsedMidi.resolution || 480));
+                LyricsAligner.nudgeVocalTiming(vocalNotes, dt, 'phrase', entries[0].idx);
+                rebuildVocalExports();
+                updateSelectedVocalInspector();
+            });
+            head.querySelector('.btn-ph-fwd').addEventListener('click', () => {
+                selectVocalNote(entries[0].idx, false);
+                pushHistory(`Atrasar Frase ${displayNum + 1}`);
+                const bpm = parsedMidi.tempos[0]?.bpm || 120;
+                const dt = Math.round((25 / 1000) * (bpm / 60) * (parsedMidi.resolution || 480));
+                LyricsAligner.nudgeVocalTiming(vocalNotes, dt, 'phrase', entries[0].idx);
+                rebuildVocalExports();
+                updateSelectedVocalInspector();
+            });
+            head.querySelector('.btn-ph-copy').addEventListener('click', () => {
+                historyManager.setClipboard('vocalPhrase', entries.map(e => e.vn));
+                showToast(`Frase F${displayNum + 1} copiada (${entries.length} notas). Usa Ctrl+V para pegarla en el cabezal.`, 'info');
+            });
+
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.className = 'phrase-card-input';
+            input.value = readable;
+            input.placeholder = 'Escribe esta frase naturalmente y pulsa Enter...';
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    input.blur();
+                }
+            });
+            input.addEventListener('change', () => {
+                if (input.value.trim() !== readable) {
+                    updateSinglePhraseFromText(pIdx, input.value);
+                }
+            });
+
+            const chipsRow = document.createElement('div');
+            chipsRow.className = 'phrase-chips-row';
+            entries.forEach(({ vn, idx }) => {
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                let cls = 'syl-chip';
+                if (idx === selectedVocalIdx) cls += ' selected';
+                else if (vn.isWhistle) cls += ' is-whistle';
+                else if (vn.isSlide) cls += ' is-slide';
+                else if (vn.isTalkie || vn.isLenientTalkie) cls += ' is-talkie';
+                chip.className = cls;
+                const lbl = LyricsAligner.formatSyllableToken(vn) || '?';
+                const pName = MidiParser.pitchToNoteName(vn.pitch);
+                chip.innerHTML = `<span>${lbl}</span><span class="chip-pitch">${pName}</span>`;
+                chip.addEventListener('click', () => {
+                    const tSec = parsedMidi.tickToSeconds(vn.tick);
+                    audioManager.seek(Math.max(0, tSec + 0.02));
+                    selectVocalNote(idx, true);
+                    renderVisualPhraseCards();
+                });
+                chipsRow.appendChild(chip);
+            });
+
+            card.appendChild(head);
+            card.appendChild(input);
+            card.appendChild(chipsRow);
+            wrap.appendChild(card);
+        });
     };
 
     const renderLyricsEventsTable = () => {
@@ -1068,11 +1695,13 @@ document.addEventListener('DOMContentLoaded', () => {
             selectedVocalIdx = -1;
             visualizer.selectedVocalIndex = -1;
             updateSelectedVocalInspector();
+            renderVisualPhraseCards();
             return;
         }
         selectedVocalIdx = idx;
         visualizer.selectedVocalIndex = idx;
         updateSelectedVocalInspector();
+        renderVisualPhraseCards();
         if (preview && parsedMidi) {
             const vn = vocalNotes[idx];
             const next = vocalNotes[idx + 1];
@@ -1091,6 +1720,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const snap = Math.max(15, Math.round(res / 16)); // precision 1/64
 
         if (payload.mode === 'move') {
+            if (!vocalDragUndoCaptured) { pushHistory('Mover tubo vocal'); vocalDragUndoCaptured = true; }
             const rawTick = parsedMidi.secondsToTick(payload.newStartSec);
             vn.tick = Math.max(0, Math.round(rawTick / snap) * snap);
             vn.pitch = payload.newPitch;
@@ -1098,12 +1728,14 @@ document.addEventListener('DOMContentLoaded', () => {
             selectedVocalIdx = idx;
             updateSelectedVocalInspector();
         } else if (payload.mode === 'resize') {
+            if (!vocalDragUndoCaptured) { pushHistory('Cambiar duracion vocal'); vocalDragUndoCaptured = true; }
             const endSec = parsedMidi.tickToSeconds(vn.tick) + payload.newDurSec;
             const endTick = parsedMidi.secondsToTick(endSec);
             vn.durationTicks = Math.max(snap, Math.round((endTick - vn.tick) / snap) * snap);
             selectedVocalIdx = idx;
             updateSelectedVocalInspector();
         } else if (payload.mode === 'commit') {
+            vocalDragUndoCaptured = false;
             const movedId = vn.id;
             vocalNotes.sort((a, b) => a.tick - b.tick);
             selectedVocalIdx = vocalNotes.findIndex(n => n.id === movedId);
@@ -1121,6 +1753,7 @@ document.addEventListener('DOMContentLoaded', () => {
             showToast('Selecciona una nota vocal primero (o elige Todas las Vocales).', 'warning');
             return;
         }
+        pushHistory(`Ajustar tiempo vocal (${deltaMs > 0 ? '+' : ''}${deltaMs}ms)`);
         const bpm = parsedMidi.tempos[0]?.bpm || 120;
         const deltaTicks = Math.round((deltaMs / 1000) * (bpm / 60) * (parsedMidi.resolution || 480));
         LyricsAligner.nudgeVocalTiming(vocalNotes, deltaTicks, scope, selectedVocalIdx);
@@ -1167,13 +1800,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.getElementById('editVocalSyllable')?.addEventListener('change', (e) => {
         if (selectedVocalIdx < 0 || !vocalNotes[selectedVocalIdx]) return;
+        pushHistory('Editar silaba vocal');
         LyricsAligner.applyRawTokenToNote(vocalNotes[selectedVocalIdx], e.target.value);
+        syncTextareaFromVocalNotes();
         updateSelectedVocalInspector();
         rebuildVocalExports();
     });
 
     const shiftPitch = (delta) => {
         if (selectedVocalIdx < 0 || !vocalNotes[selectedVocalIdx]) return;
+        pushHistory('Cambiar tono vocal');
         const vn = vocalNotes[selectedVocalIdx];
         vn.pitch = Math.max(36, Math.min(96, vn.pitch + delta));
         vn.isWhistle = vn.pitch >= 82;
@@ -1189,6 +1825,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const getSlideGapDiv = () => parseInt(document.getElementById('slideSpeedSelect')?.value || '16', 10);
     document.getElementById('btnToggleSlide')?.addEventListener('click', () => {
         if (selectedVocalIdx <= 0) { showToast('El slide (+) une con la nota anterior.', 'warning'); return; }
+        pushHistory('Alternar Slide (+)');
         LyricsAligner.toggleSlide(vocalNotes, selectedVocalIdx, parsedMidi?.resolution || 480, getSlideGapDiv());
         selectVocalNote(selectedVocalIdx - 1, true);
         selectVocalNote(selectedVocalIdx + 1, false);
@@ -1196,18 +1833,21 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     document.getElementById('btnSplitSlideUp')?.addEventListener('click', () => {
         if (selectedVocalIdx < 0) return;
+        pushHistory('Dividir con Slide (+2 st)');
         LyricsAligner.splitNoteWithSlide(vocalNotes, selectedVocalIdx, 2, parsedMidi?.resolution || 480, getSlideGapDiv());
         selectVocalNote(selectedVocalIdx, true);
         rebuildVocalExports();
     });
     document.getElementById('btnSplitSlideDown')?.addEventListener('click', () => {
         if (selectedVocalIdx < 0) return;
+        pushHistory('Dividir con Slide (-2 st)');
         LyricsAligner.splitNoteWithSlide(vocalNotes, selectedVocalIdx, -2, parsedMidi?.resolution || 480, getSlideGapDiv());
         selectVocalNote(selectedVocalIdx, true);
         rebuildVocalExports();
     });
     document.getElementById('btnApplyWhistle')?.addEventListener('click', () => {
         if (selectedVocalIdx < 0) return;
+        pushHistory('Aplicar Whistle Note');
         const baseIdx = selectedVocalIdx;
         const newIdx = LyricsAligner.applyWhistleEffect(vocalNotes, baseIdx, parsedMidi?.resolution || 480, 12);
         if (newIdx >= 0) {
@@ -1219,6 +1859,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     document.getElementById('btnApplyVibrato')?.addEventListener('click', () => {
         if (selectedVocalIdx < 0) return;
+        pushHistory('Aplicar Vibrato');
         LyricsAligner.applyVibratoEffect(vocalNotes, selectedVocalIdx, parsedMidi?.resolution || 480, 2, 1);
         audioManager.previewSinglePitch(vocalNotes[selectedVocalIdx].pitch, 0.65, null, true);
         updateSelectedVocalInspector();
@@ -1226,6 +1867,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     document.getElementById('btnToggleTalkie')?.addEventListener('click', () => {
         if (selectedVocalIdx < 0) return;
+        pushHistory('Alternar Talkie #');
         const vn = vocalNotes[selectedVocalIdx];
         vn.isTalkie = !vn.isTalkie;
         if (vn.isTalkie) { vn.isLenientTalkie = false; vn.isSlide = false; }
@@ -1234,6 +1876,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     document.getElementById('btnToggleLenientTalkie')?.addEventListener('click', () => {
         if (selectedVocalIdx < 0) return;
+        pushHistory('Alternar Talkie ^');
         const vn = vocalNotes[selectedVocalIdx];
         vn.isLenientTalkie = !vn.isLenientTalkie;
         if (vn.isLenientTalkie) { vn.isTalkie = false; vn.isSlide = false; }
@@ -1242,26 +1885,106 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     document.getElementById('btnToggleRangeDiv')?.addEventListener('click', () => {
         if (selectedVocalIdx < 0) return;
+        pushHistory('Alternar Divisor de Rango %');
         vocalNotes[selectedVocalIdx].hasRangeDivider = !vocalNotes[selectedVocalIdx].hasRangeDivider;
         updateSelectedVocalInspector();
         rebuildVocalExports();
     });
     document.getElementById('btnToggleVocalOd')?.addEventListener('click', () => {
         if (selectedVocalIdx < 0) return;
+        pushHistory('Alternar Overdrive vocal');
         const ph = vocalNotes[selectedVocalIdx].phraseIdx;
         const nextSt = !vocalNotes[selectedVocalIdx].isOverdrive;
         vocalNotes.forEach(vn => { if (vn.phraseIdx === ph) vn.isOverdrive = nextSt; });
         updateSelectedVocalInspector();
         rebuildVocalExports();
     });
-    document.getElementById('btnDeleteVocalNote')?.addEventListener('click', () => {
-        if (selectedVocalIdx < 0) return;
+
+    const copySelectedVocalNote = () => {
+        if (selectedVocalIdx < 0 || !vocalNotes[selectedVocalIdx]) return false;
+        historyManager.setClipboard('vocalNote', vocalNotes[selectedVocalIdx]);
+        showToast(`Nota vocal "${LyricsAligner.formatSyllableToken(vocalNotes[selectedVocalIdx])}" copiada (Ctrl+V para pegar).`, 'info');
+        return true;
+    };
+
+    const pasteVocalFromClipboard = () => {
+        const clip = historyManager.getClipboard();
+        if (!clip || !parsedMidi) return false;
+        const res = parsedMidi.resolution || 480;
+        const chartSec = Math.max(0, audioManager.getCurrentTimeSec() - (audioManager.offsetMs || 0) / 1000);
+        const curTick = parsedMidi.secondsToTick(chartSec);
+
+        if (clip.kind === 'vocalNote') {
+            pushHistory('Pegar nota vocal');
+            const src = clip.data;
+            const targetTick = (selectedVocalIdx >= 0 && vocalNotes[selectedVocalIdx] && Math.abs(curTick - vocalNotes[selectedVocalIdx].tick) < res / 4)
+                ? vocalNotes[selectedVocalIdx].tick + vocalNotes[selectedVocalIdx].durationTicks + Math.round(res / 8)
+                : curTick;
+            const pasted = { ...src, id: LyricsAligner.makeId(), tick: Math.max(0, targetTick) };
+            vocalNotes.push(pasted);
+            vocalNotes.sort((a, b) => a.tick - b.tick);
+            LyricsAligner.recomputePhrasesAndDividers(vocalNotes, parsedMidi);
+            selectVocalNote(vocalNotes.findIndex(n => n.id === pasted.id), true);
+            rebuildVocalExports();
+            showToast('Nota vocal pegada (Ctrl+Z para deshacer).', 'success');
+            return true;
+        }
+        if (clip.kind === 'vocalPhrase' && Array.isArray(clip.data) && clip.data.length) {
+            pushHistory('Pegar frase vocal');
+            const baseTick = clip.data[0].tick;
+            const maxPhrase = vocalNotes.reduce((m, n) => Math.max(m, n.phraseIdx || 0), -1) + 1;
+            const pastedList = clip.data.map(src => ({
+                ...src,
+                id: LyricsAligner.makeId(),
+                tick: Math.max(0, curTick + (src.tick - baseTick)),
+                phraseIdx: maxPhrase
+            }));
+            vocalNotes.push(...pastedList);
+            vocalNotes.sort((a, b) => a.tick - b.tick);
+            selectVocalNote(vocalNotes.findIndex(n => n.id === pastedList[0].id), true);
+            rebuildVocalExports();
+            showToast(`Frase vocal pegada (${pastedList.length} notas).`, 'success');
+            return true;
+        }
+        return false;
+    };
+
+    const duplicateSelectedVocalNote = () => {
+        if (selectedVocalIdx < 0 || !vocalNotes[selectedVocalIdx] || !parsedMidi) return false;
+        pushHistory('Duplicar nota vocal');
+        const src = vocalNotes[selectedVocalIdx];
+        const res = parsedMidi.resolution || 480;
+        const dup = {
+            ...src,
+            id: LyricsAligner.makeId(),
+            tick: src.tick + src.durationTicks + Math.round(res / 12)
+        };
+        vocalNotes.push(dup);
+        vocalNotes.sort((a, b) => a.tick - b.tick);
+        selectVocalNote(vocalNotes.findIndex(n => n.id === dup.id), true);
+        rebuildVocalExports();
+        showToast('Nota vocal duplicada.', 'success');
+        return true;
+    };
+
+    const deleteSelectedVocalNote = () => {
+        if (selectedVocalIdx < 0 || !vocalNotes[selectedVocalIdx]) return false;
+        pushHistory('Borrar nota vocal');
         vocalNotes.splice(selectedVocalIdx, 1);
         selectVocalNote(-1, false);
         rebuildVocalExports();
-    });
+        showToast('Nota vocal borrada (Ctrl+Z para deshacer).', 'info');
+        return true;
+    };
+
+    document.getElementById('btnCopyVocalNote')?.addEventListener('click', copySelectedVocalNote);
+    document.getElementById('btnPasteVocalNote')?.addEventListener('click', pasteVocalFromClipboard);
+    document.getElementById('btnDupVocalNote')?.addEventListener('click', duplicateSelectedVocalNote);
+    document.getElementById('btnDeleteVocalNote')?.addEventListener('click', deleteSelectedVocalNote);
+
     document.getElementById('btnAddVocalNote')?.addEventListener('click', () => {
         if (!parsedMidi) { showToast('Abre un proyecto o la Demo primero.', 'warning'); return; }
+        pushHistory('Insertar nota vocal');
         const tick = parsedMidi.secondsToTick(audioManager.getCurrentTimeSec());
         const res = parsedMidi.resolution || 480;
         const vn = {
@@ -1350,24 +2073,26 @@ document.addEventListener('DOMContentLoaded', () => {
         updateSyllableCounter();
     });
 
-    const alignCurrentLyrics = () => {
+    const alignCurrentLyrics = (recordUndo = true) => {
         if (!parsedMidi) return;
         const raw = document.getElementById('lyricsTextInput')?.value || '';
         const mode = document.getElementById('lyricsModeSelect')?.value || 'syllables';
         const respectSlides = document.getElementById('chkRespectSlides')?.checked ?? true;
         if (!vocalNotes.length) loadVocalNotesFromSelectedTrack(true);
         if (!vocalNotes.length) { showToast('No hay notas vocales. Usa LRC o Tap-Sync.', 'warning'); return; }
+        if (recordUndo) pushHistory('Alinear letras por frases');
         LyricsAligner.alignLyricsPhraseAccurate(vocalNotes, raw, mode, parsedMidi, respectSlides);
         rebuildVocalExports();
         updateSelectedVocalInspector();
-        showToast('Letras alineadas por frases musicales exactas (cero desfase).', 'success');
+        if (recordUndo) showToast('Letras alineadas por frases musicales exactas (cero desfase).', 'success');
     };
-    document.getElementById('btnAlignLyrics')?.addEventListener('click', alignCurrentLyrics);
+    document.getElementById('btnAlignLyrics')?.addEventListener('click', () => alignCurrentLyrics(true));
 
     document.getElementById('btnApplyLrc')?.addEventListener('click', () => {
         const raw = document.getElementById('lyricsTextInput')?.value || '';
         const res = LyricsAligner.parseLrcAndAlign(raw, parsedMidi, vocalNotes, document.getElementById('lyricsModeSelect')?.value || 'syllables');
         if (!res) { showToast('No se encontraron marcas LRC [mm:ss.xx].', 'warning'); return; }
+        pushHistory('Importar letras LRC');
         vocalNotes = res.vocalNotes;
         rebuildVocalExports();
         updateSelectedVocalInspector();
@@ -1436,11 +2161,74 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     window.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') { codeModal?.classList.remove('open'); return; }
-        if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+        const isTyping = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
+        const mod = e.ctrlKey || e.metaKey;
+
+        if (e.key === 'Escape') {
+            codeModal?.classList.remove('open');
+            selectedHwNote = null;
+            visualizer.selectedHighwayNote = null;
+            updateHighwayNoteBar();
+            return;
+        }
+
+        // Atajos globales Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z (respetando edicion nativa dentro de inputs de texto)
+        if (mod && !isTyping) {
+            const k = e.key.toLowerCase();
+            if (k === 'z' && !e.shiftKey) {
+                e.preventDefault();
+                performUndo();
+                return;
+            }
+            if (k === 'y' || (k === 'z' && e.shiftKey)) {
+                e.preventDefault();
+                performRedo();
+                return;
+            }
+            if (k === 'c') {
+                if (activeRoomId === 'room-vocals' && copySelectedVocalNote()) { e.preventDefault(); return; }
+                if (activeRoomId === 'room-studio' && copySelectedHwNote()) { e.preventDefault(); return; }
+            }
+            if (k === 'v') {
+                if (activeRoomId === 'room-vocals' && pasteVocalFromClipboard()) { e.preventDefault(); return; }
+                if (activeRoomId === 'room-studio' && pasteHwNoteAtPlayhead()) { e.preventDefault(); return; }
+            }
+            if (k === 'd') {
+                if (activeRoomId === 'room-vocals' && duplicateSelectedVocalNote()) { e.preventDefault(); return; }
+            }
+        }
+
+        if (isTyping) return;
+
         if (e.code === 'Space') { e.preventDefault(); toggleMainPlayback(); return; }
+
+        // Borrar nota seleccionada con Supr / Backspace
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+            if (activeRoomId === 'room-vocals' && selectedVocalIdx >= 0) {
+                e.preventDefault();
+                deleteSelectedVocalNote();
+                return;
+            }
+            if (activeRoomId === 'room-studio' && selectedHwNote) {
+                e.preventDefault();
+                deleteSelectedHwNote();
+                return;
+            }
+        }
+
+        // Teclas 1-5 y 0 para cambiar traste rapido de nota 3D seleccionada en Estudio
+        if (activeRoomId === 'room-studio' && selectedHwNote && !mod) {
+            const fretKeyMap = { '1': 0, '2': 1, '3': 2, '4': 3, '5': 4, '0': 7 };
+            if (fretKeyMap[e.key] !== undefined) {
+                e.preventDefault();
+                setSelectedHwNoteFret(fretKeyMap[e.key]);
+                return;
+            }
+        }
+
         if (tapSyncActive && (e.key === 't' || e.key === 'T') && parsedMidi) {
             e.preventDefault();
+            pushHistory('Grabar silaba Tap-Sync');
             const tick = parsedMidi.secondsToTick(audioManager.getCurrentTimeSec());
             const res = parsedMidi.resolution || 480;
             const prev = vocalNotes[vocalNotes.length - 1];
