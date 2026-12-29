@@ -46,6 +46,7 @@
                 <button class="btn btn-sm" id="btnTopImportFiles" title="Abrir archivo MIDI, notes.chart, notes.mid, song.ini o paquete .zip">Abrir Archivo / ZIP</button>
                 <button class="btn btn-sm" id="btnTopImportFolder" title="Importar carpeta completa de una cancion de Clone Hero / YARG">Abrir Carpeta</button>
                 <button class="btn btn-sm" id="btnLoadDemo">Demo</button>
+                <button class="btn btn-sm btn-violet" id="btnOpenAnalyzer" title="Analiza estructura, sincronizacion, ergonomia, dificultades y vocales con mejoras en 1 clic">Analizar</button>
                 <button class="btn btn-sm btn-primary" id="btnAutoPilot" title="Asigna instrumentos, genera las 4 dificultades, analiza vocales y rellena song.ini en 1 clic">Auto-Ajustar</button>
                 <button class="btn btn-sm btn-emerald" id="btnTopExport">Exportar ZIP</button>
             </div>
@@ -1012,6 +1013,69 @@
         </footer>
     </div>
 
+    <!-- MODAL DE ANALIZADOR INTELIGENTE Y MEJORAS AUTOMATICAS -->
+    <div class="modal-backdrop" id="analyzerModalBackdrop">
+        <div class="studio-modal analyzer-modal">
+            <div class="studio-modal-header">
+                <div class="row-inline" style="gap:8px;">
+                    <span class="panel-title">Analizador Inteligente de Cancion</span>
+                    <span class="badge badge-violet" id="analyzerStyleChip">Listo</span>
+                </div>
+                <div class="row-inline" style="gap:6px;">
+                    <button class="btn btn-xs" id="btnReAnalyze">Re-Analizar</button>
+                    <button class="btn btn-xs btn-emerald" id="btnApplyAllFixes">Aplicar Todas las Mejoras</button>
+                    <button class="btn btn-xs btn-danger" id="btnCloseAnalyzerModal">Cerrar</button>
+                </div>
+            </div>
+            <div class="studio-modal-body" style="display:flex; flex-direction:column; gap:12px;">
+                <!-- Resumen superior: Puntaje + Metricas -->
+                <div class="analyzer-top-grid">
+                    <div class="score-ring-card">
+                        <div class="score-number mono" id="analyzerScoreVal">--</div>
+                        <div class="score-grade" id="analyzerGradeLabel">Calidad Jugable</div>
+                    </div>
+                    <div class="analyzer-kpi-grid">
+                        <div class="analyzer-kpi">
+                            <span class="subtext">Estilo Detectado</span>
+                            <strong id="analyzerKpiStyle">--</strong>
+                        </div>
+                        <div class="analyzer-kpi">
+                            <span class="subtext">Tempo Base</span>
+                            <strong class="mono" id="analyzerKpiBpm">-- BPM</strong>
+                        </div>
+                        <div class="analyzer-kpi">
+                            <span class="subtext">Preview Ideal (Chorus)</span>
+                            <strong class="mono" id="analyzerKpiPreview">--</strong>
+                        </div>
+                        <div class="analyzer-kpi">
+                            <span class="subtext">Bloques / Compases</span>
+                            <strong class="mono" id="analyzerKpiStructure">--</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Grafico de energia y estructura por compas -->
+                <div class="analyzer-energy-box">
+                    <div class="row-inline" style="justify-content:space-between; margin-bottom:5px;">
+                        <span class="subtext" style="font-weight:700; color:var(--text-1);">Mapa de Energia y Estructura (Intro / Verse / Chorus / Solo / Outro)</span>
+                        <div class="row-inline" style="gap:8px; font-size:10.5px;">
+                            <span style="color:#64748b;">Intro/Outro</span>
+                            <span style="color:#38bdf8;">Verse</span>
+                            <span style="color:#a78bfa;">Chorus</span>
+                            <span style="color:#f59e0b;">Solo</span>
+                        </div>
+                    </div>
+                    <canvas id="analyzerEnergyCanvas"></canvas>
+                </div>
+
+                <!-- Lista de hallazgos y mejoras en 1 clic -->
+                <div style="display:flex; flex-direction:column; gap:7px;" id="analyzerFindingsList">
+                    <div class="muted" style="text-align:center; padding:20px;">Abre un proyecto MIDI, un chart existente o la Demo para analizarlo aqui.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- MODAL DE INSPECCION DE CODIGO -->
     <div class="modal-backdrop" id="codeModalBackdrop">
         <div class="studio-modal">
@@ -1038,6 +1102,7 @@
     <script src="js/core/chart-importer.js"></script>
     <script src="js/core/lyrics-aligner.js"></script>
     <script src="js/core/history-manager.js"></script>
+    <script src="js/core/song-analyzer.js"></script>
     <script src="js/core/chart-validator.js"></script>
     <script src="js/core/metadata-resolver.js"></script>
     <script src="js/audio/audio-manager.js"></script>

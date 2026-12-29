@@ -43,6 +43,8 @@ document.addEventListener('DOMContentLoaded', () => {
         lyricsText: document.getElementById('lyricsTextInput')?.value || '',
         sections: JSON.parse(JSON.stringify(sections || [])),
         audioOffsetMs: audioManager.offsetMs || 0,
+        previewStart: document.getElementById('metaPreviewStart')?.value || '15000',
+        leadInTicks: parsedMidi ? (parsedMidi.leadInTicks || 0) : 0,
         tempos: parsedMidi ? JSON.parse(JSON.stringify(parsedMidi.tempos || [])) : [],
         timeSignatures: parsedMidi ? JSON.parse(JSON.stringify(parsedMidi.timeSignatures || [])) : []
     });
@@ -54,6 +56,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const restoreProjectSnapshot = (snap) => {
         if (!snap) return;
+        // Revertir desplazamiento Lead-In sobre pistas MIDI base antes de restaurar notas/charts
+        if (parsedMidi && typeof snap.leadInTicks === 'number') {
+            const dLead = snap.leadInTicks - (parsedMidi.leadInTicks || 0);
+            if (dLead !== 0) {
+                parsedMidi.shiftAllTicks(dLead);
+                parsedMidi.leadInTicks = snap.leadInTicks;
+            }
+        }
         trackAssignments = snap.trackAssignments || {};
         perInstrumentTunings = snap.perInstrumentTunings || {};
         generatedCharts = snap.generatedCharts || {};
@@ -63,6 +73,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (snap.baseTuning) {
             committedBaseTuning = CharterEngine.normalizeTuning(snap.baseTuning);
             applyTuningToUI(committedBaseTuning);
+        }
+        if (snap.previewStart !== undefined) {
+            const prevEl = document.getElementById('metaPreviewStart');
+            if (prevEl) prevEl.value = String(snap.previewStart);
         }
         const lyrEl = document.getElementById('lyricsTextInput');
         if (lyrEl) lyrEl.value = snap.lyricsText || '';
@@ -2166,6 +2180,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (e.key === 'Escape') {
             codeModal?.classList.remove('open');
+            analyzerModal?.classList.remove('open');
             selectedHwNote = null;
             visualizer.selectedHighwayNote = null;
             updateHighwayNoteBar();
@@ -2422,5 +2437,245 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btnCopyChartText')?.addEventListener('click', () => {
         navigator.clipboard.writeText(document.getElementById('chartTextPreview')?.value || '');
         showToast('Codigo copiado al portapapeles.', 'success');
+    });
+
+    // ==================== ANALIZADOR INTELIGENTE Y AUTO-MEJORAS ====================
+    const analyzerModal = document.getElementById('analyzerModalBackdrop');
+    let lastAnalysisReport = null;
+
+    document.getElementById('btnCloseAnalyzerModal')?.addEventListener('click', () => analyzerModal?.classList.remove('open'));
+    analyzerModal?.addEventListener('click', (e) => { if (e.target === analyzerModal) analyzerModal.classList.remove('open'); });
+
+    const renderAnalyzerEnergyCanvas = (energyMap) => {
+        const canvas = document.getElementById('analyzerEnergyCanvas');
+        if (!canvas) return;
+        const rect = canvas.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.max(300, Math.round((rect.width || 760) * dpr));
+        canvas.height = Math.max(64, Math.round((rect.height || 74) * dpr));
+
+        const ctx = canvas.getContext('2d');
+        const W = canvas.width;
+        const H = canvas.height;
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = '#060a14';
+        ctx.fillRect(0, 0, W, H);
+
+        if (!energyMap || !energyMap.length) return;
+
+        const roleColors = {
+            Intro: '#64748b',
+            Outro: '#64748b',
+            Verse: '#38bdf8',
+            Bridge: '#22d3ee',
+            Chorus: '#a78bfa',
+            Solo: '#f59e0b'
+        };
+
+        const padX = 8 * dpr;
+        const padTop = 14 * dpr;
+        const padBot = 14 * dpr;
+        const usableW = W - padX * 2;
+        const usableH = H - padTop - padBot;
+        const barW = Math.max(2, (usableW / energyMap.length) - 1.5);
+
+        let lastRole = '';
+        ctx.font = `700 ${Math.round(9 * dpr)}px Inter, system-ui, sans-serif`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+
+        energyMap.forEach((m, idx) => {
+            const x = padX + (idx / energyMap.length) * usableW;
+            const h = Math.max(4 * dpr, m.energy * usableH);
+            const col = roleColors[m.role] || '#38bdf8';
+
+            ctx.fillStyle = col;
+            ctx.globalAlpha = 0.85;
+            ctx.fillRect(x, H - padBot - h, barW, h);
+            ctx.globalAlpha = 1;
+
+            if (m.role !== lastRole) {
+                ctx.fillStyle = col;
+                ctx.fillText(m.role, x, 2 * dpr);
+                lastRole = m.role;
+            }
+        });
+
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.55)';
+        ctx.font = `500 ${Math.round(8.5 * dpr)}px JetBrains Mono, monospace`;
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(`${energyMap.length} compases`, W - padX, H - 2 * dpr);
+    };
+
+    const buildAnalyzerFixContext = () => ({
+        parsedMidi,
+        generatedCharts,
+        vocalNotes,
+        sections,
+        audioManager,
+        tuning: getTuningParams(),
+        lastAnalysis: lastAnalysisReport,
+        setGlobalOffsetMs,
+        setPreviewStartMs: (ms) => {
+            const el = document.getElementById('metaPreviewStart');
+            if (el) el.value = String(ms);
+        },
+        applyPresetByKey: (key) => {
+            const preset = CharterEngine.PRESETS[key];
+            if (!preset) return;
+            document.querySelectorAll('#presetPillBar .chip-btn').forEach(p => p.classList.toggle('active', p.dataset.preset === key));
+            applyTuningToUI(preset);
+            committedBaseTuning = getTuningParams();
+            perInstrumentTunings = {};
+            getPlayableHighwayInstruments().forEach(k => { perInstrumentTunings[k] = { ...committedBaseTuning }; });
+            if (projectMode === 'midi') rebuildMidiGeneratedCharts();
+        }
+    });
+
+    const finalizeAfterAnalyzerFixes = (flags) => {
+        if (flags.refreshTimeline) {
+            refreshAfterTimelineChange();
+        } else {
+            if (flags.refreshCharts) {
+                if (projectMode === 'imported') renderImportedChartTable();
+                updateActiveInstrumentSelectors();
+                updateDifficultyComparisonUI();
+                updateMetricsPanel();
+                syncSuggestedTiersToMatrix();
+            }
+            if (flags.refreshVocals) {
+                rebuildVocalExports();
+                updateSelectedVocalInspector();
+            }
+            if (flags.refreshSections) {
+                renderSectionsTable();
+            }
+        }
+        updateTopbarSummary();
+    };
+
+    const runSongAnalysisAndRender = () => {
+        if (!parsedMidi) {
+            showToast('Abre un archivo MIDI, un chart o la Demo antes de analizar.', 'warning');
+            return;
+        }
+        const meta = collectMetadata();
+        lastAnalysisReport = SongAnalyzer.analyzeSong({
+            parsedMidi, generatedCharts, vocalNotes, sections, audioManager, metadata: meta, projectMode
+        });
+
+        const r = lastAnalysisReport;
+        const scoreEl = document.getElementById('analyzerScoreVal');
+        if (scoreEl) {
+            scoreEl.textContent = `${r.score}`;
+            scoreEl.classList.remove('warn', 'critical');
+            if (r.score < 60) scoreEl.classList.add('critical');
+            else if (r.score < 85) scoreEl.classList.add('warn');
+        }
+        const gradeEl = document.getElementById('analyzerGradeLabel');
+        if (gradeEl) gradeEl.textContent = `${r.grade} / 100`;
+        const styleChip = document.getElementById('analyzerStyleChip');
+        if (styleChip) styleChip.textContent = r.summary.style;
+
+        document.getElementById('analyzerKpiStyle').textContent = r.summary.style;
+        document.getElementById('analyzerKpiBpm').textContent = `${r.summary.bpm} BPM`;
+        document.getElementById('analyzerKpiPreview').textContent = `${formatTime(r.summary.peakChorusSec)} (${Math.round(r.summary.peakChorusSec * 1000)} ms)`;
+        document.getElementById('analyzerKpiStructure').textContent = `${r.summary.detectedSectionsCount} secciones / ${r.summary.measureCount} comp.`;
+
+        const fixableIssues = r.findings.filter(f => f.canFix && f.severity !== 'good');
+        const allBtn = document.getElementById('btnApplyAllFixes');
+        if (allBtn) {
+            allBtn.disabled = fixableIssues.length === 0;
+            allBtn.textContent = fixableIssues.length > 0
+                ? `Aplicar Todas las Mejoras (${fixableIssues.length})`
+                : 'Cancion Optimizada';
+        }
+
+        const list = document.getElementById('analyzerFindingsList');
+        if (list) {
+            list.innerHTML = '';
+            r.findings.forEach(f => {
+                const card = document.createElement('div');
+                card.className = `finding-card sev-${f.severity}`;
+                const badgeCls = f.severity === 'critical' ? 'badge-amber' : (f.severity === 'warn' ? 'badge-cyan' : 'badge-green');
+                const sevText = f.severity === 'critical' ? 'Prioritario' : (f.severity === 'warn' ? 'Mejora' : 'Optimo');
+                card.innerHTML = `
+                    <div style="min-width:0;">
+                        <div class="row-inline" style="gap:6px; margin-bottom:3px;">
+                            <span class="badge ${badgeCls}">${f.category}</span>
+                            <span class="subtext" style="font-size:10.5px; font-weight:700;">${sevText}</span>
+                        </div>
+                        <div class="finding-title">${f.title}</div>
+                        <div class="finding-detail">${f.detail}</div>
+                    </div>
+                    ${f.canFix ? `<button type="button" class="btn btn-xs ${f.severity === 'good' ? '' : 'btn-primary'} btn-apply-finding" style="flex-shrink:0;">${f.fixLabel || 'Mejorar'}</button>` : ''}`;
+
+                const fixBtn = card.querySelector('.btn-apply-finding');
+                if (fixBtn) {
+                    fixBtn.addEventListener('click', () => {
+                        pushHistory(`Auto-Mejora: ${f.fixLabel || f.title}`);
+                        const res = SongAnalyzer.applyFix(f, buildAnalyzerFixContext());
+                        if (res.applied) {
+                            finalizeAfterAnalyzerFixes(res);
+                            showToast(`${res.message} (Ctrl+Z para deshacer)`, 'success');
+                            runSongAnalysisAndRender();
+                        }
+                    });
+                }
+                list.appendChild(card);
+            });
+        }
+
+        requestAnimationFrame(() => renderAnalyzerEnergyCanvas(r.energyMap));
+    };
+
+    document.getElementById('btnOpenAnalyzer')?.addEventListener('click', () => {
+        if (!parsedMidi) {
+            showToast('Abre un archivo MIDI, un chart o la Demo primero para analizarla.', 'warning');
+            return;
+        }
+        analyzerModal?.classList.add('open');
+        runSongAnalysisAndRender();
+    });
+
+    document.getElementById('btnReAnalyze')?.addEventListener('click', runSongAnalysisAndRender);
+
+    document.getElementById('btnApplyAllFixes')?.addEventListener('click', () => {
+        if (!parsedMidi || !lastAnalysisReport) return;
+        const fixable = lastAnalysisReport.findings.filter(f => f.canFix && f.severity !== 'good');
+        if (!fixable.length) return;
+        pushHistory(`Aplicar ${fixable.length} mejoras automaticas`);
+
+        const timelineActions = new Set(['add_lead_in', 'scale_bpm', 'apply_audio_offset']);
+        let appliedCount = 0;
+
+        // Fase 1: Aplicar primero ajustes de linea de tiempo (Lead-In, BPM, Offset) y reconstruir rejilla
+        const phase1 = fixable.filter(f => timelineActions.has(f.fixAction));
+        if (phase1.length > 0) {
+            const ctx1 = buildAnalyzerFixContext();
+            const f1Flags = {};
+            phase1.forEach(f => {
+                const res = SongAnalyzer.applyFix(f, ctx1);
+                if (res.applied) { appliedCount++; Object.assign(f1Flags, res); }
+            });
+            finalizeAfterAnalyzerFixes(f1Flags);
+            // Re-analizar con las nuevas posiciones de compases antes de aplicar secciones, preview y Star Power
+            lastAnalysisReport = SongAnalyzer.analyzeSong({
+                parsedMidi, generatedCharts, vocalNotes, sections, audioManager, metadata: collectMetadata(), projectMode
+            });
+        }
+
+        // Fase 2: Aplicar mejoras estructurales, ergonomicas, de dificultades, Star Power y vocales sobre el mapa actualizado
+        const phase2 = lastAnalysisReport.findings.filter(f => f.canFix && f.severity !== 'good' && !timelineActions.has(f.fixAction));
+        const f2Flags = {};
+        const ctx2 = buildAnalyzerFixContext();
+        phase2.forEach(f => {
+            const res = SongAnalyzer.applyFix(f, ctx2);
+            if (res.applied) { appliedCount++; Object.assign(f2Flags, res); }
+        });
+        finalizeAfterAnalyzerFixes(f2Flags);
+        runSongAnalysisAndRender();
+        showToast(`${appliedCount} mejora(s) automaticas aplicadas. Calidad actual: ${lastAnalysisReport.score}/100 (Ctrl+Z para deshacer).`, 'success');
     });
 });
