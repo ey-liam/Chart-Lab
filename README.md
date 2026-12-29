@@ -14,10 +14,11 @@ Estudio web y de linea de comandos para crear, importar, ajustar y validar chart
 
 ## Que Puedes Hacer
 
+* **Centro de Inicio y Guia Integrada:** Pantalla de bienvenida con acceso directo para crear desde MIDI, importar un chart existente o cargar la cancion demo, junto a una sala de **Guia** paso a paso integrada en la aplicacion.
 * **Importar y Editar Charts Existentes:** Abre cualquier `notes.chart`, `notes.mid`, `song.ini`, paquete `.zip` o carpeta completa de Clone Hero / YARG preservando sus notas, vocales, portada y stems. Genera automaticamente dificultades inferiores (`Hard`, `Medium`, `Easy`) desde `Expert`, recorta sustains a 70 ms y regenera Star Power.
 * **Crear desde MIDI con Sugerencias Inteligentes:** Analiza programas General MIDI (GM), rango tonal, polifonia y pitch bends para sugerir el instrumento ideal por pista y combinar multiples pistas en un mismo instrumento.
-* **Espacio de Trabajo DAW Unificado (Estudio):** Visualiza al mismo tiempo la autopista 3D interactiva, la forma de onda arrastrable con compases y el panel inspector de Chart, Tempos/Inicio y Mezclador de Stems.
-* **Estudio Vocal Pro (Slides, Whistle Notes, Vibrato y LRC):** Piano Roll vocal interactivo con deteccion automatica de pitch bends, botones de 1 clic para slides (`+`), whistle notes con divisor de rango (`%`), vibrato, talkies (`#`/`^`), importacion `.lrc` y grabacion en vivo con Tap-Sync.
+* **Estudio Multi-Pista (1 Pista o Banda Completa):** Visualiza un instrumento o hasta **4 autopistas 3D simultaneas** (Guitarra, Bajo, Bateria Pro, Teclados) con barra vocal Karaoke superior, forma de onda arrastrable con compases e inspector de Chart, Tempos/Inicio y Mezclador de Stems.
+* **Estudio Vocal Pro con Karaoke en Vivo:** Vista previa en tiempo real estilo YARG / Rock Band, alineacion exacta frase por frase sin desfase acumulativo, Piano Roll arrastrable con onda de audio de fondo, ajuste fino `-25ms/+25ms`, slides (`+`), whistle notes (`%`), vibrato, talkies (`#`/`^`), `.lrc` y Tap-Sync.
 * **Autocompletado de Datos y Exportacion Dual:** Lee etiquetas ID3v2/portadas de `.mp3`, incluye buscador de catalogo musical y exporta paquetes `.zip` en formato dual (`notes.chart` + `notes.mid` con `PART VOCALS` + `song.ini`).
 
 ---

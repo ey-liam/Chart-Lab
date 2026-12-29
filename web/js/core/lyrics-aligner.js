@@ -1,5 +1,6 @@
 /**
- * Chart-Lab - Motor Vocal Pro: Silabificacion Fonetica, Slides (+), Whistle Notes, Vibrato, LRC y Frases RBN
+ * Chart-Lab - Motor Vocal de Alta Precision: Alineacion por Frases (Cero Desfase),
+ * Silabificacion ES/EN, Slides (+), Whistle Notes, Vibrato, LRC y Edicion Fina
  * Autor: Ey-Liam
  */
 class LyricsAligner {
@@ -10,7 +11,7 @@ class LyricsAligner {
     }
 
     /**
-     * Silabificacion heuristica bilingue (Espanol / Ingles) respetando modificadores RBN (#, ^, +, =, %)
+     * Silabificacion heuristica bilingue (Espanol / Ingles) preservando modificadores RBN (-, =, #, ^, +, %)
      */
     static syllabifyWord(word) {
         if (!word) return [];
@@ -26,7 +27,6 @@ class LyricsAligner {
             );
         }
 
-        // Extraer modificadores al final (#, ^, %, +)
         let suffix = '';
         let clean = trimmed;
         while (clean.length > 1 && ['%', '#', '^', '+'].includes(clean.slice(-1))) {
@@ -39,7 +39,6 @@ class LyricsAligner {
         const parts = clean.match(/[^aeiouáéíóúü]*[aeiouáéíóúü]+(?:[^aeiouáéíóúü]*(?=[aeiouáéíóúü]|$)|[^aeiouáéíóúü]+$)/gi);
         if (!parts || parts.length <= 1) return [clean + suffix];
 
-        // En RBN, si una palabra multi-silaba es talkie (#/^), cada silaba lleva el modificador
         const isTalkie = suffix.includes('#') || suffix.includes('^');
         const talkieSym = suffix.includes('^') ? '^' : (suffix.includes('#') ? '#' : '');
         const trailingRest = suffix.replace(/[#\^]/g, '');
@@ -56,7 +55,6 @@ class LyricsAligner {
     static tokenizeTextToLines(rawText, mode = 'syllables') {
         const lines = (rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
         return lines.map(line => {
-            // Eliminar timestamps LRC si el usuario pego un archivo .lrc sin usar el boton LRC
             const stripped = line.replace(/\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]/g, '').trim();
             if (!stripped) return [];
             const words = stripped.split(/\s+/).filter(Boolean);
@@ -67,8 +65,9 @@ class LyricsAligner {
                     if (w === '+') {
                         tokens.push('+');
                     } else if (w.includes('-')) {
+                        const trailingDash = w.endsWith('-');
                         const sp = w.split('-').filter(Boolean);
-                        sp.forEach((s, idx) => tokens.push(idx < sp.length - 1 ? `${s}-` : s));
+                        sp.forEach((s, idx) => tokens.push((idx < sp.length - 1 || trailingDash) ? `${s}-` : s));
                     } else {
                         tokens.push(w);
                     }
@@ -88,18 +87,14 @@ class LyricsAligner {
         return lines.map(tokens => tokens.join(' ')).join('\n');
     }
 
-    /**
-     * Formatea la silaba exacta para exportacion RBN / YARG / Clone Hero
-     */
     static formatSyllableToken(note) {
         if (note.isSlide) return '+';
 
         let base = (note.syllable || 'la').trim();
         if (!base) base = 'la';
 
-        // Limpiar sufijos previos para reconstruirlos en el orden RBN correcto (- antes de #/^, % al final)
-        let hasHyphen = base.endsWith('-') || base.includes('-#') || base.includes('-^');
-        let hasEquals = base.endsWith('=');
+        const hasHyphen = base.endsWith('-') || base.includes('-#') || base.includes('-^');
+        const hasEquals = base.endsWith('=');
         base = base.replace(/[#\^%]+$/g, '').replace(/-$/, '').replace(/=$/, '');
 
         let out = base;
@@ -111,158 +106,6 @@ class LyricsAligner {
 
         if (note.hasRangeDivider) out += '%';
         return out;
-    }
-
-    /**
-     * Extrae notas vocales editables desde una pista MIDI analizando pitch bends,
-     * vibrato, melismas (slides) y registro agudo (whistle notes).
-     */
-    static extractVocalNotesFromTrack(parsedMidi, track, options = {}) {
-        if (!parsedMidi || !track || !track.notes || !track.notes.length) return [];
-
-        const res = parsedMidi.resolution || 480;
-        const detectBends = options.detectBends !== false;
-        const detectWhistles = options.detectWhistles !== false;
-        const vibratoMode = options.vibratoMode || 'preserve_slides'; // 'preserve_slides' | 'smooth_rbn'
-        const slideGapTicks = Math.max(8, Math.round(res / 16)); // ~1/64 de compas
-
-        // Hacer monofonica la pista vocal (quedarse con la nota mas aguda si hay solapamiento)
-        const sortedRaw = [...track.notes].sort((a, b) => a.tick - b.tick || b.pitch - a.pitch);
-        const monoNotes = [];
-        sortedRaw.forEach(n => {
-            if (monoNotes.length > 0) {
-                const prev = monoNotes[monoNotes.length - 1];
-                if (n.tick === prev.tick) return; // descartar armonias simultaneas en linea principal
-                if (prev.tick + prev.durationTicks > n.tick - slideGapTicks) {
-                    prev.durationTicks = Math.max(Math.round(res / 16), n.tick - prev.tick - slideGapTicks);
-                }
-            }
-            monoNotes.push({ ...n });
-        });
-
-        const bends = track.pitchBends || [];
-        let bendIdx = 0;
-        const vocalNotes = [];
-
-        monoNotes.forEach((n, idx) => {
-            const noteStart = n.tick;
-            const noteEnd = n.tick + n.durationTicks;
-
-            // Recoger pitch bends que caen dentro de esta nota
-            while (bendIdx < bends.length && bends[bendIdx].tick < noteStart) bendIdx++;
-            const noteBends = [];
-            let bi = bendIdx;
-            while (bi < bends.length && bends[bi].tick <= noteEnd) {
-                noteBends.push(bends[bi]);
-                bi++;
-            }
-
-            // Analizar si hay oscilacion de vibrato o slide sostenido por pitch bend
-            let signFlips = 0;
-            let lastSign = 0;
-            let maxBendSemi = 0;
-            let endBendSemi = 0;
-            noteBends.forEach(b => {
-                const s = b.semitones || 0;
-                if (Math.abs(s) > Math.abs(maxBendSemi)) maxBendSemi = s;
-                endBendSemi = s;
-                const sign = s > 0.2 ? 1 : (s < -0.2 ? -1 : 0);
-                if (sign !== 0 && lastSign !== 0 && sign !== lastSign) signFlips++;
-                if (sign !== 0) lastSign = sign;
-            });
-
-            const hasVibrato = signFlips >= 3 && n.durationTicks >= res * 0.75;
-            const hasSlideBend = detectBends && !hasVibrato && Math.abs(maxBendSemi) >= 0.85 && n.durationTicks >= res * 0.5;
-            const isWhistle = detectWhistles && n.pitch >= 82;
-
-            // Si tiene slide claro por pitch bend, dividir en 2 tubos conectados (+)
-            if (hasSlideBend && noteBends.length >= 2) {
-                const peakBend = noteBends.reduce((best, cur) =>
-                    Math.abs(cur.semitones) > Math.abs(best.semitones) ? cur : best, noteBends[0]);
-                const splitTick = Math.max(
-                    noteStart + Math.round(res / 8),
-                    Math.min(noteEnd - Math.round(res / 8), peakBend.tick)
-                );
-                const firstDur = Math.max(Math.round(res / 16), splitTick - noteStart - slideGapTicks);
-                const secondDur = Math.max(Math.round(res / 16), noteEnd - splitTick);
-                const targetPitch = Math.max(36, Math.min(96, n.pitch + Math.round(peakBend.semitones)));
-
-                if (targetPitch !== n.pitch && firstDur > 0 && secondDur > 0) {
-                    vocalNotes.push({
-                        id: this.makeId(),
-                        tick: noteStart,
-                        durationTicks: firstDur,
-                        pitch: n.pitch,
-                        syllable: '',
-                        isSlide: false,
-                        isWhistle,
-                        isVibrato: false,
-                        isTalkie: false,
-                        isLenientTalkie: false,
-                        hasRangeDivider: false,
-                        phraseIdx: 0,
-                        isOverdrive: false
-                    });
-                    vocalNotes.push({
-                        id: this.makeId(),
-                        tick: splitTick,
-                        durationTicks: secondDur,
-                        pitch: targetPitch,
-                        syllable: '+',
-                        isSlide: true,
-                        isWhistle: detectWhistles && targetPitch >= 82,
-                        isVibrato: false,
-                        isTalkie: false,
-                        isLenientTalkie: false,
-                        hasRangeDivider: false,
-                        phraseIdx: 0,
-                        isOverdrive: false
-                    });
-                    return;
-                }
-            }
-
-            // Detectar si el salto desde la nota anterior es un melisma rapido o subida whistle
-            const prevV = vocalNotes[vocalNotes.length - 1];
-            const gapFromPrev = prevV ? (noteStart - (prevV.tick + prevV.durationTicks)) : Infinity;
-            const pitchJump = prevV ? (n.pitch - prevV.pitch) : 0;
-            const autoWhistleSlide = detectWhistles && isWhistle && prevV && gapFromPrev <= res * 0.5 && pitchJump >= 5;
-
-            vocalNotes.push({
-                id: this.makeId(),
-                tick: noteStart,
-                durationTicks: n.durationTicks,
-                pitch: n.pitch,
-                syllable: autoWhistleSlide ? '+' : '',
-                isSlide: !!autoWhistleSlide,
-                isWhistle,
-                isVibrato: hasVibrato,
-                isTalkie: false,
-                isLenientTalkie: false,
-                hasRangeDivider: false,
-                phraseIdx: 0,
-                isOverdrive: false
-            });
-        });
-
-        let result = vocalNotes;
-        if (vibratoMode === 'smooth_rbn') {
-            result = this.smoothMicroVibrato(result, res);
-        }
-
-        // Aplicar letras embebidas del MIDI si existen cerca de las notas
-        if (parsedMidi.embeddedLyrics && parsedMidi.embeddedLyrics.length > 0) {
-            const tol = Math.round(res / 4);
-            result.forEach(vn => {
-                const match = parsedMidi.embeddedLyrics.find(l => Math.abs(l.tick - vn.tick) <= tol);
-                if (match && match.text) {
-                    this.applyRawTokenToNote(vn, match.text);
-                }
-            });
-        }
-
-        this.recomputePhrasesAndDividers(result, parsedMidi);
-        return result;
     }
 
     static applyRawTokenToNote(note, rawToken) {
@@ -280,14 +123,122 @@ class LyricsAligner {
     }
 
     /**
-     * Asigna frases automaticas (pausas >= 1.5 tiempos o cada ~2 compases),
-     * inserta divisores de rango (%) antes de whistle notes y asigna Overdrive vocal.
+     * Extrae notas vocales editables desde una pista MIDI analizando pitch bends,
+     * vibrato, melismas (slides) y registro agudo (whistle notes).
      */
+    static extractVocalNotesFromTrack(parsedMidi, track, options = {}) {
+        if (!parsedMidi || !track || !track.notes || !track.notes.length) return [];
+
+        const res = parsedMidi.resolution || 480;
+        const detectBends = options.detectBends !== false;
+        const detectWhistles = options.detectWhistles !== false;
+        const vibratoMode = options.vibratoMode || 'preserve_slides';
+        const slideGapTicks = Math.max(8, Math.round(res / 16));
+
+        const sortedRaw = [...track.notes].sort((a, b) => a.tick - b.tick || b.pitch - a.pitch);
+        const monoNotes = [];
+        sortedRaw.forEach(n => {
+            if (monoNotes.length > 0) {
+                const prev = monoNotes[monoNotes.length - 1];
+                if (n.tick === prev.tick) return;
+                if (prev.tick + prev.durationTicks > n.tick - slideGapTicks) {
+                    prev.durationTicks = Math.max(Math.round(res / 16), n.tick - prev.tick - slideGapTicks);
+                }
+            }
+            monoNotes.push({ ...n });
+        });
+
+        const bends = track.pitchBends || [];
+        let bendIdx = 0;
+        const vocalNotes = [];
+
+        monoNotes.forEach(n => {
+            const noteStart = n.tick;
+            const noteEnd = n.tick + n.durationTicks;
+
+            while (bendIdx < bends.length && bends[bendIdx].tick < noteStart) bendIdx++;
+            const noteBends = [];
+            let bi = bendIdx;
+            while (bi < bends.length && bends[bi].tick <= noteEnd) {
+                noteBends.push(bends[bi]);
+                bi++;
+            }
+
+            let signFlips = 0;
+            let lastSign = 0;
+            let maxBendSemi = 0;
+            noteBends.forEach(b => {
+                const s = b.semitones || 0;
+                if (Math.abs(s) > Math.abs(maxBendSemi)) maxBendSemi = s;
+                const sign = s > 0.2 ? 1 : (s < -0.2 ? -1 : 0);
+                if (sign !== 0 && lastSign !== 0 && sign !== lastSign) signFlips++;
+                if (sign !== 0) lastSign = sign;
+            });
+
+            const hasVibrato = signFlips >= 3 && n.durationTicks >= res * 0.75;
+            const hasSlideBend = detectBends && !hasVibrato && Math.abs(maxBendSemi) >= 0.85 && n.durationTicks >= res * 0.5;
+            const isWhistle = detectWhistles && n.pitch >= 82;
+
+            if (hasSlideBend && noteBends.length >= 2) {
+                const peakBend = noteBends.reduce((best, cur) =>
+                    Math.abs(cur.semitones) > Math.abs(best.semitones) ? cur : best, noteBends[0]);
+                const splitTick = Math.max(
+                    noteStart + Math.round(res / 8),
+                    Math.min(noteEnd - Math.round(res / 8), peakBend.tick)
+                );
+                const firstDur = Math.max(Math.round(res / 16), splitTick - noteStart - slideGapTicks);
+                const secondDur = Math.max(Math.round(res / 16), noteEnd - splitTick);
+                const targetPitch = Math.max(36, Math.min(96, n.pitch + Math.round(peakBend.semitones)));
+
+                if (targetPitch !== n.pitch && firstDur > 0 && secondDur > 0) {
+                    vocalNotes.push({
+                        id: this.makeId(), tick: noteStart, durationTicks: firstDur, pitch: n.pitch,
+                        syllable: '', isSlide: false, isWhistle, isVibrato: false,
+                        isTalkie: false, isLenientTalkie: false, hasRangeDivider: false, phraseIdx: 0, isOverdrive: false
+                    });
+                    vocalNotes.push({
+                        id: this.makeId(), tick: splitTick, durationTicks: secondDur, pitch: targetPitch,
+                        syllable: '+', isSlide: true, isWhistle: detectWhistles && targetPitch >= 82, isVibrato: false,
+                        isTalkie: false, isLenientTalkie: false, hasRangeDivider: false, phraseIdx: 0, isOverdrive: false
+                    });
+                    return;
+                }
+            }
+
+            const prevV = vocalNotes[vocalNotes.length - 1];
+            const gapFromPrev = prevV ? (noteStart - (prevV.tick + prevV.durationTicks)) : Infinity;
+            const pitchJump = prevV ? (n.pitch - prevV.pitch) : 0;
+            const autoWhistleSlide = detectWhistles && isWhistle && prevV && gapFromPrev <= res * 0.5 && pitchJump >= 5;
+
+            vocalNotes.push({
+                id: this.makeId(), tick: noteStart, durationTicks: n.durationTicks, pitch: n.pitch,
+                syllable: autoWhistleSlide ? '+' : '', isSlide: !!autoWhistleSlide, isWhistle, isVibrato: hasVibrato,
+                isTalkie: false, isLenientTalkie: false, hasRangeDivider: false, phraseIdx: 0, isOverdrive: false
+            });
+        });
+
+        let result = vocalNotes;
+        if (vibratoMode === 'smooth_rbn') {
+            result = this.smoothMicroVibrato(result, res);
+        }
+
+        if (parsedMidi.embeddedLyrics && parsedMidi.embeddedLyrics.length > 0) {
+            const tol = Math.round(res / 4);
+            result.forEach(vn => {
+                const match = parsedMidi.embeddedLyrics.find(l => Math.abs(l.tick - vn.tick) <= tol);
+                if (match && match.text) this.applyRawTokenToNote(vn, match.text);
+            });
+        }
+
+        this.recomputePhrasesAndDividers(result, parsedMidi);
+        return result;
+    }
+
     static recomputePhrasesAndDividers(vocalNotes, parsedMidi, maxPhraseNotes = 14) {
         if (!vocalNotes || vocalNotes.length === 0) return [];
         const res = parsedMidi ? parsedMidi.resolution : 480;
-        const silenceBreakTicks = Math.round(res * 1.5);
-        const maxPhraseSpanTicks = res * 8; // ~2 compases de 4/4
+        const silenceBreakTicks = Math.round(res * 1.15);
+        const maxPhraseSpanTicks = res * 8;
 
         let currentPhrase = 0;
         let phraseStartTick = vocalNotes[0].tick;
@@ -311,7 +262,6 @@ class LyricsAligner {
             countInPhrase++;
         }
 
-        // Marcar divisor de rango (%) en la ultima nota de la frase anterior a una frase con whistle notes
         const phraseHasWhistle = new Map();
         vocalNotes.forEach(vn => {
             if (vn.isWhistle || vn.pitch >= 82) phraseHasWhistle.set(vn.phraseIdx, true);
@@ -321,15 +271,12 @@ class LyricsAligner {
             const cur = vocalNotes[i];
             const nxt = vocalNotes[i + 1];
             if (cur.phraseIdx !== nxt.phraseIdx) {
-                const curW = !!phraseHasWhistle.get(cur.phraseIdx);
-                const nxtW = !!phraseHasWhistle.get(nxt.phraseIdx);
-                if (curW !== nxtW) {
+                if (!!phraseHasWhistle.get(cur.phraseIdx) !== !!phraseHasWhistle.get(nxt.phraseIdx)) {
                     cur.hasRangeDivider = true;
                 }
             }
         }
 
-        // Asignar Overdrive vocal cada 4 frases automaticamente si ninguna tiene OD manual
         const anyManualOd = vocalNotes.some(vn => vn.isOverdrive);
         if (!anyManualOd) {
             vocalNotes.forEach(vn => {
@@ -341,9 +288,189 @@ class LyricsAligner {
     }
 
     /**
-     * Alterna el modo Slide (+) en una nota y ajusta automaticamente el hueco RBN
-     * con la nota anterior para que el juego dibuje la linea diagonal de deslizamiento.
+     * Alineacion de ALTA PRECISION por Frases Musicales (evita el desfase acumulativo!):
+     * Empareja cada renglon de letra con la frase musical correspondiente del MIDI:
+     * - Si la frase tiene MAS notas que silabas -> convierte automaticamente las notas sobrantes
+     *   en slides/melismas ('+') para que el siguiente renglon arranque exacto en la siguiente frase.
+     * - Si el renglon tiene MAS silabas que notas -> subdivide las notas mas largas dentro de esa frase.
      */
+    static alignLyricsPhraseAccurate(vocalNotes, rawText, mode = 'syllables', parsedMidi = null, respectExistingSlides = true) {
+        if (!vocalNotes || vocalNotes.length === 0) return vocalNotes;
+        const tokenizedLines = this.tokenizeTextToLines(rawText, mode);
+        if (tokenizedLines.length === 0) return vocalNotes;
+
+        const res = parsedMidi ? parsedMidi.resolution : 480;
+        const gapTicks = Math.max(8, Math.round(res / 16));
+
+        // 1. Detectar frases musicales reales por silencios entre notas
+        this.recomputePhrasesAndDividers(vocalNotes, parsedMidi, 24);
+
+        const phraseGroups = [];
+        vocalNotes.forEach(vn => {
+            let g = phraseGroups[phraseGroups.length - 1];
+            if (!g || g.phraseIdx !== vn.phraseIdx) {
+                g = { phraseIdx: vn.phraseIdx, notes: [] };
+                phraseGroups.push(g);
+            }
+            g.notes.push(vn);
+        });
+
+        // Si el numero de frases musicales es muy distinto (ej. pista sin pausas), usar modo lineal inteligente
+        if (phraseGroups.length <= 1 && tokenizedLines.length > 2) {
+            return this.alignLyricsLinear(vocalNotes, rawText, mode, parsedMidi, respectExistingSlides);
+        }
+
+        const rebuilt = [];
+        const lineCount = tokenizedLines.length;
+
+        phraseGroups.forEach((group, gIdx) => {
+            const notes = group.notes.map(n => ({ ...n }));
+            if (gIdx >= lineCount) {
+                rebuilt.push(...notes);
+                return;
+            }
+
+            const tokens = tokenizedLines[gIdx];
+            const mainSlots = () => notes.filter(n => !(respectExistingSlides && n.isSlide));
+
+            // Caso A: Faltan notas en esta frase -> subdividir las notas mas largas de la frase
+            let safety = 0;
+            while (mainSlots().length < tokens.length && safety < 24) {
+                safety++;
+                let longestIdx = -1;
+                let maxDur = 0;
+                for (let i = 0; i < notes.length; i++) {
+                    if (notes[i].durationTicks > maxDur) {
+                        maxDur = notes[i].durationTicks;
+                        longestIdx = i;
+                    }
+                }
+                if (longestIdx < 0 || maxDur < Math.round(res / 6)) break;
+                const target = notes[longestIdx];
+                const half = Math.max(Math.round(res / 16), Math.floor((target.durationTicks - gapTicks) / 2));
+                const secondStart = target.tick + half + gapTicks;
+                const secondDur = Math.max(Math.round(res / 16), (target.tick + target.durationTicks) - secondStart);
+                target.durationTicks = half;
+                notes.splice(longestIdx + 1, 0, {
+                    ...target,
+                    id: this.makeId(),
+                    tick: secondStart,
+                    durationTicks: secondDur,
+                    isSlide: false,
+                    syllable: ''
+                });
+            }
+
+            // Caso B: Sobran notas en esta frase -> marcar las ligaduras/notas extra como slides (+) automaticamente
+            const availableMain = mainSlots();
+            const extraCount = availableMain.length - tokens.length;
+
+            if (extraCount > 0) {
+                // Elegir las notas extra mas cercanas a su predecesora (melismas naturales!) para marcarlas '+'
+                const candidates = [];
+                for (let i = 1; i < notes.length; i++) {
+                    if (respectExistingSlides && notes[i].isSlide) continue;
+                    const prevEnd = notes[i - 1].tick + notes[i - 1].durationTicks;
+                    const gap = Math.max(0, notes[i].tick - prevEnd);
+                    candidates.push({ idx: i, gap });
+                }
+                candidates.sort((a, b) => a.gap - b.gap);
+                const toSlideSet = new Set(candidates.slice(0, extraCount).map(c => c.idx));
+                toSlideSet.forEach(idx => {
+                    notes[idx].isSlide = true;
+                    notes[idx].syllable = '+';
+                    // Asegurar hueco RBN para el slide
+                    const prev = notes[idx - 1];
+                    if (prev && prev.tick + prev.durationTicks > notes[idx].tick - gapTicks) {
+                        prev.durationTicks = Math.max(Math.round(res / 16), notes[idx].tick - prev.tick - gapTicks);
+                    }
+                });
+            }
+
+            // Asignar cada silaba del renglon a las notas principales de la frase en orden exacto
+            let tokCursor = 0;
+            for (let i = 0; i < notes.length; i++) {
+                const n = notes[i];
+                n.phraseIdx = gIdx;
+                if (n.isSlide) {
+                    n.syllable = '+';
+                    continue;
+                }
+                if (tokCursor < tokens.length) {
+                    this.applyRawTokenToNote(n, tokens[tokCursor++]);
+                    n.phraseIdx = gIdx;
+                } else {
+                    n.isSlide = true;
+                    n.syllable = '+';
+                }
+            }
+
+            rebuilt.push(...notes);
+        });
+
+        // Reemplazar contenido en el mismo array para mantener referencias
+        vocalNotes.length = 0;
+        rebuilt.forEach(n => vocalNotes.push(n));
+
+        const anyOd = vocalNotes.some(vn => vn.isOverdrive);
+        if (!anyOd) {
+            vocalNotes.forEach(vn => { vn.isOverdrive = (vn.phraseIdx > 0 && vn.phraseIdx % 4 === 0); });
+        }
+        return vocalNotes;
+    }
+
+    static alignLyricsLinear(vocalNotes, rawText, mode = 'syllables', parsedMidi = null, respectExistingSlides = true) {
+        const tokenizedLines = this.tokenizeTextToLines(rawText, mode);
+        let cursor = 0;
+        let phraseCounter = 0;
+
+        for (let l = 0; l < tokenizedLines.length && cursor < vocalNotes.length; l++) {
+            const tokens = tokenizedLines[l];
+            for (let t = 0; t < tokens.length && cursor < vocalNotes.length; t++) {
+                const tok = tokens[t];
+                if (respectExistingSlides && tok !== '+') {
+                    while (cursor < vocalNotes.length && vocalNotes[cursor].isSlide) {
+                        vocalNotes[cursor].phraseIdx = phraseCounter;
+                        cursor++;
+                    }
+                    if (cursor >= vocalNotes.length) break;
+                }
+                this.applyRawTokenToNote(vocalNotes[cursor], tok);
+                vocalNotes[cursor].phraseIdx = phraseCounter;
+                cursor++;
+                if (respectExistingSlides && tok !== '+') {
+                    while (cursor < vocalNotes.length && vocalNotes[cursor].isSlide) {
+                        vocalNotes[cursor].phraseIdx = phraseCounter;
+                        cursor++;
+                    }
+                }
+            }
+            phraseCounter++;
+        }
+        return vocalNotes;
+    }
+
+    static alignLyricsToVocalNotes(vocalNotes, rawText, mode = 'syllables', parsedMidi = null, respectExistingSlides = true) {
+        return this.alignLyricsPhraseAccurate(vocalNotes, rawText, mode, parsedMidi, respectExistingSlides);
+    }
+
+    /**
+     * Desplaza una nota, una frase completa o todas las vocales por deltaTicks (ajuste fino de precision)
+     */
+    static nudgeVocalTiming(vocalNotes, deltaTicks, scope = 'note', targetIdx = -1) {
+        if (!vocalNotes || !vocalNotes.length || !deltaTicks) return;
+        const shift = Math.round(deltaTicks);
+        if (scope === 'all') {
+            vocalNotes.forEach(n => { n.tick = Math.max(0, n.tick + shift); });
+        } else if (scope === 'phrase' && targetIdx >= 0 && vocalNotes[targetIdx]) {
+            const ph = vocalNotes[targetIdx].phraseIdx;
+            vocalNotes.forEach(n => { if (n.phraseIdx === ph) n.tick = Math.max(0, n.tick + shift); });
+        } else if (targetIdx >= 0 && vocalNotes[targetIdx]) {
+            vocalNotes[targetIdx].tick = Math.max(0, vocalNotes[targetIdx].tick + shift);
+        }
+        vocalNotes.sort((a, b) => a.tick - b.tick);
+    }
+
     static toggleSlide(vocalNotes, idx, res = 480, gapDivisor = 16) {
         if (!vocalNotes || idx <= 0 || idx >= vocalNotes.length) return;
         const note = vocalNotes[idx];
@@ -362,9 +489,6 @@ class LyricsAligner {
         }
     }
 
-    /**
-     * Divide una nota vocal en 2 tubos conectados con Slide (+) hacia otro tono (melisma / bend / scoop)
-     */
     static splitNoteWithSlide(vocalNotes, idx, semitoneDelta = 2, res = 480, gapDivisor = 16) {
         if (!vocalNotes || idx < 0 || idx >= vocalNotes.length) return -1;
         const note = vocalNotes[idx];
@@ -377,32 +501,19 @@ class LyricsAligner {
 
         note.durationTicks = firstDur;
         const slideNote = {
-            id: this.makeId(),
-            tick: secondStart,
-            durationTicks: secondDur,
-            pitch: newPitch,
-            syllable: '+',
-            isSlide: true,
-            isWhistle: newPitch >= 82,
-            isVibrato: false,
-            isTalkie: false,
-            isLenientTalkie: false,
-            hasRangeDivider: false,
-            phraseIdx: note.phraseIdx,
-            isOverdrive: note.isOverdrive
+            id: this.makeId(), tick: secondStart, durationTicks: secondDur, pitch: newPitch,
+            syllable: '+', isSlide: true, isWhistle: newPitch >= 82, isVibrato: false,
+            isTalkie: false, isLenientTalkie: false, hasRangeDivider: false,
+            phraseIdx: note.phraseIdx, isOverdrive: note.isOverdrive
         };
         vocalNotes.splice(idx + 1, 0, slideNote);
         return idx + 1;
     }
 
-    /**
-     * Genera un efecto de Whistle Note (nota silbido): tubo de arranque + slide ascendente
-     * hacia el registro agudo con marcador de whistle y divisor de rango % en la frase previa.
-     */
     static applyWhistleEffect(vocalNotes, idx, res = 480, semitoneJump = 12) {
         if (!vocalNotes || idx < 0 || idx >= vocalNotes.length) return -1;
         const note = vocalNotes[idx];
-        const gap = Math.max(12, Math.round(res / 12)); // Deslizamiento suave y audible
+        const gap = Math.max(12, Math.round(res / 12));
         const totalDur = Math.max(Math.round(res * 0.75), note.durationTicks);
         const leadDur = Math.max(Math.round(res / 8), Math.round(totalDur * 0.30));
         const whistleStart = note.tick + leadDur + gap;
@@ -412,23 +523,13 @@ class LyricsAligner {
         note.durationTicks = leadDur;
 
         const whistleNote = {
-            id: this.makeId(),
-            tick: whistleStart,
-            durationTicks: whistleDur,
-            pitch: targetPitch,
-            syllable: '+',
-            isSlide: true,
-            isWhistle: true,
-            isVibrato: false,
-            isTalkie: false,
-            isLenientTalkie: false,
-            hasRangeDivider: false,
-            phraseIdx: note.phraseIdx,
-            isOverdrive: note.isOverdrive
+            id: this.makeId(), tick: whistleStart, durationTicks: whistleDur, pitch: targetPitch,
+            syllable: '+', isSlide: true, isWhistle: true, isVibrato: false,
+            isTalkie: false, isLenientTalkie: false, hasRangeDivider: false,
+            phraseIdx: note.phraseIdx, isOverdrive: note.isOverdrive
         };
         vocalNotes.splice(idx + 1, 0, whistleNote);
 
-        // Colocar divisor de rango % en la frase anterior si existe
         for (let k = idx - 1; k >= 0; k--) {
             if (vocalNotes[k].phraseIdx !== note.phraseIdx) {
                 vocalNotes[k].hasRangeDivider = true;
@@ -438,9 +539,6 @@ class LyricsAligner {
         return idx + 1;
     }
 
-    /**
-     * Aplica un efecto de Vibrato / Trino exacto dividiendo un sustain en micro-tubos alternantes (+)
-     */
     static applyVibratoEffect(vocalNotes, idx, res = 480, cycles = 2, depthSemitones = 1) {
         if (!vocalNotes || idx < 0 || idx >= vocalNotes.length) return idx;
         const note = vocalNotes[idx];
@@ -461,19 +559,11 @@ class LyricsAligner {
                 note.isVibrato = true;
             } else {
                 created.push({
-                    id: this.makeId(),
-                    tick: t,
-                    durationTicks: segDur,
+                    id: this.makeId(), tick: t, durationTicks: segDur,
                     pitch: Math.max(36, Math.min(96, basePitch + offset)),
-                    syllable: '+',
-                    isSlide: true,
-                    isWhistle: note.isWhistle,
-                    isVibrato: true,
-                    isTalkie: false,
-                    isLenientTalkie: false,
-                    hasRangeDivider: false,
-                    phraseIdx: note.phraseIdx,
-                    isOverdrive: note.isOverdrive
+                    syllable: '+', isSlide: true, isWhistle: note.isWhistle, isVibrato: true,
+                    isTalkie: false, isLenientTalkie: false, hasRangeDivider: false,
+                    phraseIdx: note.phraseIdx, isOverdrive: note.isOverdrive
                 });
             }
         }
@@ -482,9 +572,6 @@ class LyricsAligner {
         return idx;
     }
 
-    /**
-     * Suaviza micro-vibrato excesivo en MIDIs grabados a mano (colapsa notas ultra-cortas <= 1/16 que oscilan +-1 semitono)
-     */
     static smoothMicroVibrato(vocalNotes, res = 480) {
         if (!vocalNotes || vocalNotes.length < 3) return vocalNotes;
         const shortThresh = Math.round(res / 4);
@@ -509,63 +596,6 @@ class LyricsAligner {
         return cleaned;
     }
 
-    /**
-     * Alinea texto (o silabas) sobre vocalNotes respetando los slides (+) existentes
-     * para que las silabas caigan en las notas principales y los slides/vibratos conserven '+'.
-     */
-    static alignLyricsToVocalNotes(vocalNotes, rawText, mode = 'syllables', parsedMidi = null, respectExistingSlides = true) {
-        if (!vocalNotes || vocalNotes.length === 0) return vocalNotes;
-        const tokenizedLines = this.tokenizeTextToLines(rawText, mode);
-        if (tokenizedLines.length === 0) return vocalNotes;
-
-        let cursor = 0;
-        let phraseCounter = 0;
-
-        for (let l = 0; l < tokenizedLines.length && cursor < vocalNotes.length; l++) {
-            const tokens = tokenizedLines[l];
-            for (let t = 0; t < tokens.length && cursor < vocalNotes.length; t++) {
-                const tok = tokens[t];
-
-                // Si el texto NO pide '+' explicitamente, saltar notas ya marcadas como slide continuo
-                if (respectExistingSlides && tok !== '+') {
-                    while (cursor < vocalNotes.length && vocalNotes[cursor].isSlide) {
-                        vocalNotes[cursor].phraseIdx = Math.max(0, phraseCounter);
-                        cursor++;
-                    }
-                    if (cursor >= vocalNotes.length) break;
-                }
-
-                const vn = vocalNotes[cursor];
-                this.applyRawTokenToNote(vn, tok);
-                vn.phraseIdx = phraseCounter;
-                cursor++;
-
-                // Mantener los slides inmediatos pegados a esta misma frase
-                if (respectExistingSlides && tok !== '+') {
-                    while (cursor < vocalNotes.length && vocalNotes[cursor].isSlide) {
-                        vocalNotes[cursor].phraseIdx = phraseCounter;
-                        cursor++;
-                    }
-                }
-            }
-            phraseCounter++;
-        }
-
-        // Asignar Overdrive vocal cada 4 frases si ninguna esta marcada
-        const anyOd = vocalNotes.some(vn => vn.isOverdrive);
-        if (!anyOd) {
-            vocalNotes.forEach(vn => {
-                vn.isOverdrive = (vn.phraseIdx > 0 && vn.phraseIdx % 4 === 0);
-            });
-        }
-
-        return vocalNotes;
-    }
-
-    /**
-     * Parsea letras sincronizadas en formato LRC ([mm:ss.xx] Linea)
-     * y las alinea por tiempo exacto a las notas vocales existentes (o crea tubos vocales si no hay pista MIDI).
-     */
     static parseLrcAndAlign(lrcText, parsedMidi, existingVocalNotes = [], mode = 'syllables') {
         const lines = (lrcText || '').split(/\r?\n/);
         const timedLines = [];
@@ -592,7 +622,6 @@ class LyricsAligner {
         const res = parsedMidi ? parsedMidi.resolution : 480;
         const secToTick = parsedMidi ? parsedMidi.secondsToTick : (s => Math.round(s * 2 * res));
 
-        // Si ya tenemos notas vocales MIDI, alinear cada linea LRC a las notas que caen en su rango temporal
         if (existingVocalNotes && existingVocalNotes.length > 0) {
             const notesCopy = existingVocalNotes.map(n => ({ ...n }));
             timedLines.forEach((tl, lineIdx) => {
@@ -613,7 +642,6 @@ class LyricsAligner {
             return { vocalNotes: notesCopy, plainLyrics: timedLines.map(t => t.text).join('\n'), lineCount: timedLines.length };
         }
 
-        // Si no hay notas MIDI vocales, sintetizar notas vocales directamente desde los timestamps LRC
         const synthesized = [];
         timedLines.forEach((tl, lineIdx) => {
             const tokens = this.tokenizeTextToLines(tl.text, mode)[0] || [];
@@ -627,19 +655,11 @@ class LyricsAligner {
                 const nStartTick = secToTick(startSec + tIdx * stepSec);
                 const nEndTick = secToTick(startSec + (tIdx + 0.85) * stepSec);
                 const vn = {
-                    id: this.makeId(),
-                    tick: Math.max(0, nStartTick),
+                    id: this.makeId(), tick: Math.max(0, nStartTick),
                     durationTicks: Math.max(Math.round(res / 8), nEndTick - nStartTick),
-                    pitch: 64,
-                    syllable: '',
-                    isSlide: false,
-                    isWhistle: false,
-                    isVibrato: false,
-                    isTalkie: false,
-                    isLenientTalkie: false,
-                    hasRangeDivider: false,
-                    phraseIdx: lineIdx,
-                    isOverdrive: lineIdx > 0 && lineIdx % 4 === 0
+                    pitch: 64, syllable: '', isSlide: false, isWhistle: false, isVibrato: false,
+                    isTalkie: false, isLenientTalkie: false, hasRangeDivider: false,
+                    phraseIdx: lineIdx, isOverdrive: lineIdx > 0 && lineIdx % 4 === 0
                 };
                 this.applyRawTokenToNote(vn, tok);
                 synthesized.push(vn);
@@ -649,21 +669,16 @@ class LyricsAligner {
         return { vocalNotes: synthesized, plainLyrics: timedLines.map(t => t.text).join('\n'), lineCount: timedLines.length };
     }
 
-    /**
-     * Compila vocalNotes en eventos listos para notes.chart ([Events]) y notes.mid (PART VOCALS)
-     */
-    static buildExportEvents(vocalNotes, parsedMidi, options = {}) {
+    static buildExportEvents(vocalNotes, parsedMidi) {
         const events = [];
         const phrases = [];
         if (!vocalNotes || vocalNotes.length === 0) return { events, phrases };
 
         const res = parsedMidi ? parsedMidi.resolution : 480;
         const tickToSec = parsedMidi ? parsedMidi.tickToSeconds : (t => t / (res * 2));
-        const phrasePad = Math.max(15, Math.round(res / 16)); // Margen 1/64 para que la frase no toque los tubos (regla C3/RBN)
+        const phrasePad = Math.max(15, Math.round(res / 16));
 
         const sorted = [...vocalNotes].sort((a, b) => a.tick - b.tick);
-
-        // Agrupar por phraseIdx
         const groups = [];
         sorted.forEach(vn => {
             let g = groups[groups.length - 1];
@@ -687,41 +702,20 @@ class LyricsAligner {
                 : Math.max(0, first.tick - phrasePad);
             const endTick = Math.max(startTick + res, last.tick + last.durationTicks + phrasePad);
 
-            phrases.push({
-                phraseIdx: g.phraseIdx,
-                startTick,
-                endTick,
-                isOverdrive: g.isOverdrive
-            });
+            phrases.push({ phraseIdx: g.phraseIdx, startTick, endTick, isOverdrive: g.isOverdrive });
 
-            events.push({
-                tick: startTick,
-                timeSec: tickToSec(startTick),
-                type: 'phrase_start',
-                text: 'phrase_start'
-            });
+            events.push({ tick: startTick, timeSec: tickToSec(startTick), type: 'phrase_start', text: 'phrase_start' });
 
             g.notes.forEach(vn => {
                 const token = this.formatSyllableToken(vn);
                 events.push({
-                    tick: vn.tick,
-                    timeSec: tickToSec(vn.tick),
-                    type: 'lyric',
-                    text: token,
-                    pitch: vn.pitch,
-                    durationTicks: vn.durationTicks,
-                    isSlide: vn.isSlide,
-                    isWhistle: vn.isWhistle,
-                    isVibrato: vn.isVibrato
+                    tick: vn.tick, timeSec: tickToSec(vn.tick), type: 'lyric', text: token,
+                    pitch: vn.pitch, durationTicks: vn.durationTicks,
+                    isSlide: vn.isSlide, isWhistle: vn.isWhistle, isVibrato: vn.isVibrato
                 });
             });
 
-            events.push({
-                tick: endTick,
-                timeSec: tickToSec(endTick),
-                type: 'phrase_end',
-                text: 'phrase_end'
-            });
+            events.push({ tick: endTick, timeSec: tickToSec(endTick), type: 'phrase_end', text: 'phrase_end' });
         });
 
         const typePriority = { phrase_end: 0, phrase_start: 1, lyric: 2 };
@@ -729,30 +723,11 @@ class LyricsAligner {
         return { events, phrases };
     }
 
-    /**
-     * Compatibilidad directa con llamadas legacy
-     */
-    static alignLyricsToTrack(parsedMidi, vocalTrackNotes, rawText, mode = 'syllables') {
-        const fakeTrack = { notes: vocalTrackNotes, pitchBends: [] };
-        const vocalNotes = this.extractVocalNotesFromTrack(parsedMidi, fakeTrack, { detectBends: false });
-        this.alignLyricsToVocalNotes(vocalNotes, rawText, mode, parsedMidi, false);
-        const { events, phrases } = this.buildExportEvents(vocalNotes, parsedMidi);
-        const syllableByNoteIdx = vocalNotes.map(vn => ({
-            tick: vn.tick,
-            timeSec: parsedMidi.tickToSeconds(vn.tick),
-            text: this.formatSyllableToken(vn)
-        }));
-        return { events, phrases, vocalNotes, syllableByNoteIdx };
-    }
-
     static autoGenerateSections(parsedMidi) {
         if (!parsedMidi) return [{ tick: 0, name: 'Intro' }];
-
-        // Si el MIDI ya trae marcadores reales, usarlos primero
         if (parsedMidi.markers && parsedMidi.markers.length >= 2) {
             return parsedMidi.markers.map(m => ({ tick: m.tick, name: m.name }));
         }
-
         const res = parsedMidi.resolution;
         const measureTicks = res * 4;
         const totalMeasures = Math.max(1, Math.ceil((parsedMidi.maxTick || measureTicks) / measureTicks));
@@ -763,17 +738,12 @@ class LyricsAligner {
             'Verse 2', 'Pre-Chorus 2', 'Chorus 2',
             'Bridge', 'Guitar Solo', 'Chorus 3', 'Outro'
         ];
-
         const stepMeasures = Math.max(4, Math.floor(totalMeasures / (standardNames.length + 1)));
         let nameIdx = 0;
 
         for (let m = stepMeasures; m < totalMeasures - 2 && nameIdx < standardNames.length; m += stepMeasures) {
-            sections.push({
-                tick: m * measureTicks,
-                name: standardNames[nameIdx++]
-            });
+            sections.push({ tick: m * measureTicks, name: standardNames[nameIdx++] });
         }
-
         return sections;
     }
 }

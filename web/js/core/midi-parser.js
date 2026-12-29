@@ -577,23 +577,25 @@ class MidiParser {
                 }
             }
 
-            // Voz con melisma, vibrato y nota silbido (whistle note) en el compas 11
-            if (m >= 2 && m < 14) {
+            // Voz con pausas naturales de 1.4 pulsos entre frases, slides, vibrato y Whistle Note (compas 11)
+            if (m >= 2 && m < 13) {
                 const phraseBase = 69 + (m % 4 === 2 ? 3 : 0);
-                if (m === 11) {
-                    // Whistle climax con slide ascendente
-                    vocalNotes.push({ tick: mTick, durationTicks: res * 1.2, pitch: 76, velocity: 105, channel: 3 });
-                    vocalNotes.push({ tick: mTick + res * 1.4, durationTicks: res * 2.2, pitch: 86, velocity: 112, channel: 3 });
-                    vocalBends.push({ tick: mTick + res * 1.25, channel: 3, normalized: 0.7, semitones: 1.4 });
+                if (m === 10) {
+                    // Whistle climax con slide ascendente (A4 -> E5 -> D6 Whistle)
+                    vocalNotes.push({ tick: mTick, durationTicks: Math.round(res * 0.9), pitch: 76, velocity: 105, channel: 3 });
+                    vocalNotes.push({ tick: mTick + Math.round(res * 1.1), durationTicks: Math.round(res * 1.55), pitch: 86, velocity: 112, channel: 3 });
+                    vocalBends.push({ tick: mTick + Math.round(res * 1.0), channel: 3, normalized: 0.75, semitones: 1.5 });
                 } else {
-                    const offsets = [0, 0.75, 1.5, 2.25, 3.0];
-                    const pitches = [phraseBase, phraseBase + 2, phraseBase + 4, phraseBase + 2, phraseBase];
-                    offsets.forEach((off, idx) => {
+                    const phrasePattern = (m % 2 === 1)
+                        ? [0, 0.45, 0.90, 1.35, 1.80, 2.25] // 6 silabas
+                        : [0, 0.50, 1.00, 1.50, 2.00];      // 5 silabas
+                    const pitches = [phraseBase, phraseBase + 2, phraseBase + 4, phraseBase + 2, phraseBase, phraseBase - 1];
+                    phrasePattern.forEach((off, idx) => {
+                        const isLast = (idx === phrasePattern.length - 1);
                         const nt = Math.round(mTick + off * res);
-                        const dur = idx === 4 ? Math.round(res * 0.85) : Math.round(res * 0.55);
-                        vocalNotes.push({ tick: nt, durationTicks: dur, pitch: pitches[idx], velocity: 98, channel: 3 });
-                        if (idx === 4 && m % 2 === 0) {
-                            // Simular pitch bend de vibrato
+                        const dur = isLast ? Math.round(res * 0.52) : Math.round(res * 0.36);
+                        vocalNotes.push({ tick: nt, durationTicks: dur, pitch: pitches[idx % pitches.length], velocity: 98, channel: 3 });
+                        if (isLast && m % 2 === 0) {
                             for (let k = 0; k < 4; k++) {
                                 vocalBends.push({
                                     tick: nt + Math.round((dur / 4) * k),
@@ -641,12 +643,12 @@ class MidiParser {
                 'bri- llan en la no- che\n' +
                 'si- gue el rit- mo hoy\n' +
                 'su- be has- ta el cie- lo\n' +
-                'sien- te la vib- ra- cion\n' +
-                'en ca- da cor- de\n' +
+                'sien- te el pul- so fiel\n' +
+                'en ca- da a- cor- de\n' +
                 'can- ta sin pa- rar\n' +
-                'has- ta el a- ma- ne- cer\n' +
+                'has- ta el al- ba hoy\n' +
                 'ah + oh\n' +
-                'vue- la al- to hoy\n' +
+                'vue- la al- to en luz\n' +
                 'bril- la sin fi- nal'
         };
 
